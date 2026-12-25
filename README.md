@@ -47,14 +47,31 @@ Kho mã ứng dụng
 
 ## Chạy thử và đánh giá
 
-Kho mã hiện có backend Python trong `codebase/`. Để khởi động API cục bộ bằng PowerShell, chạy:
+Giao diện trong `web/` được phục vụ cùng API Python. Để chạy cục bộ bằng PowerShell, dùng lệnh sau.
 
 ```powershell
 $env:LEXFLOW_MODE = "rule"
 python codebase/server.py
 ```
 
-Kiểm tra trạng thái tại <http://127.0.0.1:8000/api/health>. Có thể đổi cổng bằng `LEXFLOW_PORT`. Demo đầy đủ cần bổ sung giao diện, kho mã mẫu và dữ liệu pháp lý. Dự án chưa có số liệu benchmark.
+Mở <http://127.0.0.1:8000/> và chọn **Đặt sân cầu lông** để đi từ quét mã đến bản nháp DPIA. Có thể đổi cổng bằng `LEXFLOW_PORT` và kiểm tra API tại <http://127.0.0.1:8000/api/health>. Giao diện dùng chế độ bộ quy tắc khi mới mở. Chế độ AI dùng cấu hình model của backend và hiển thị rõ khi đang dùng model mô phỏng.
+
+## Giao diện và duyệt kết luận
+
+Mở từng thẻ C1, C2 hoặc C3 để xem căn cứ và bằng chứng. Với phát hiện cần duyệt, bạn có thể xác nhận hoặc bác bỏ. Tại cổng duyệt, đánh dấu các phát hiện đã đọc, nhập tên, chọn vai trò và xác nhận trách nhiệm để tạo bản nháp. Khi cập nhật thông tin đơn vị, bạn cần duyệt lại kết luận mới.
+
+Quyết định duyệt, tên và vai trò chỉ tồn tại trong thẻ trình duyệt hiện tại. Bản nháp tải về sử dụng kết luận của bộ quy tắc, kể cả khi người duyệt bác bỏ phát hiện.
+
+Mã nguồn giao diện Preact nằm trong `frontend/`. Máy chủ Python phục vụ bản đã biên dịch trong `web/`. Sau khi sửa JSX, chạy hai lệnh sau từ thư mục gốc.
+
+```powershell
+npm ci --prefix frontend
+npm run build --prefix frontend
+```
+
+## Benchmark lõi
+
+Chạy `python run.py check` để kiểm tra bộ câu hỏi và `python run.py benchmark` để đo C1–C3 bằng bộ quy tắc cục bộ. Xem [hướng dẫn cấu hình và tự chạy benchmark](eval/README.md).
 
 ## Lưu ý
 

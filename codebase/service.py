@@ -23,6 +23,7 @@ import report
 import scanner
 import tracing
 import tools
+import verify
 from tools import MAX_STEPS, apply_rules, classify_columns, draft_dpia, verify_paths
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -190,7 +191,7 @@ def preview(ctx: dict, mode: str) -> dict:
     cols = ["%s.%s (tên cột)" % (c["table"], c["column"]) for c in ctx["columns"]]
     snippets = [{"file": s["file"], "tu_dong": s["tu_dong"], "den_dong": s["den_dong"],
                  "dong_lien_quan": s.get("dong_lien_quan") or [], "qua_ham": s.get("qua_ham"),
-                 "text": scanner.redact(s.get("snippet", ""))} for s in ctx["sinks"][:MAX_STEPS]]
+                 "text": verify.evidence_text(s)} for s in ctx["sinks"][:MAX_STEPS]]
     return {
         "model_phan_loai": {"model": ai.MODEL_NAME or None,
                             "noi_dung": (["mô tả app (đã lọc secret): " + mo_ta] if mo_ta else []) + cols}
@@ -216,7 +217,7 @@ def _missing(case):
     return miss
 
 
-def _business_fields(body, require_one=False):
+def _business_fields(body):
     out = {}
     if "loai_hinh" in body and body["loai_hinh"] is not None:
         if body["loai_hinh"] not in LOAI_HINH:
@@ -227,8 +228,6 @@ def _business_fields(body, require_one=False):
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
             raise bad("so_chu_the_luy_ke phải là số nguyên ≥ 0.")
         out["so_chu_the_luy_ke"] = v
-    if require_one and not out:
-        raise bad("Cần ít nhất một trong loai_hinh, so_chu_the_luy_ke.")
     return out
 
 
@@ -275,7 +274,7 @@ def scan(body: dict) -> dict:
         columns = scanner.repo_columns(files)
         nguon = {"loai": src, "ten": name}
     case.update(biz)
-    ctx = tools._context(case, files, columns)   # cùng hàm scan_repo / scan_case dùng
+    ctx = tools._context(case, files, columns, fragments=src == "case")   # cùng hàm scan_repo / scan_case dùng
     sid = _new_session({"ctx": ctx, "mode": mode, "nguon": nguon, "buoc": "da_quet"})
     warn = []
     if mode != "rule" and len(ctx["sinks"]) > MAX_STEPS:
@@ -288,8 +287,9 @@ def scan(body: dict) -> dict:
         "cot": [{"table": x["table"], "column": x["column"], "file": x.get("file"), "line": x.get("line")}
                 for x in ctx["columns"]],
         "loi_goi_ra_ngoai": [{"file": s["file"], "line": s["line"], "loai": s["kind"], "dich": s["endpoint"],
+                              "dich_tu_mo_ta": s.get("dich_tu_mo_ta", False),
                               "dong": s.get("dong", "")} for s in ctx["sinks"]],
-        "dong_y": {"bang": c["bang_consent"], "du_3_truong": c["du_3_truong"],
+        "dong_y": {"bang": c["bang_consent"], "thieu_pham_vi": c["thieu_pham_vi"], "du_3_truong": c["du_3_truong"],
                    "tich_san": c["tich_san"], "im_lang_dong_y": c["im_lang_dong_y"]},
         "se_gui_ra_ngoai": preview(ctx, mode),
         "thieu_thong_tin": _missing(case),
@@ -305,7 +305,7 @@ def _sent(mode, ctx, paths):
     if ctx["columns"] and mo_ta:
         sent.append("mô tả app (đã lọc secret)")
     sent += ["%s.%s (tên cột)" % (c["table"], c["column"]) for c in ctx["columns"]]
-    sent += ["%s:%s-%s (đã lọc secret)" % (p["sink"]["file"], p["sink"]["tu_dong"], p["sink"]["den_dong"])
+    sent += [verify.sent_locations(p["sink"])
              for p in paths if "tu_dong" in p["sink"]]
     return sent
 
@@ -364,7 +364,12 @@ def analyze(sid: str) -> dict:
 def business(sid: str, body: dict) -> dict:
     """POST /api/sessions/{id}/business — sửa loại hình / số chủ thể, CHỈ chạy lại rule engine (không gọi model)."""
     s = _get(sid)
-    biz = _business_fields(body if isinstance(body, dict) else {}, require_one=True)
+    fields = body if isinstance(body, dict) else {}
+    biz = _business_fields(fields)
+    if "so_chu_the_luy_ke" in fields and fields["so_chu_the_luy_ke"] is None:
+        biz["so_chu_the_luy_ke"] = None
+    if not biz:
+        raise bad("Cần ít nhất một trong loai_hinh, so_chu_the_luy_ke.")
     s["ctx"]["case"].update(biz)
     if s.get("findings") is None:
         raise ServiceError(409, "sai_thu_tu", "Đã lưu thông tin doanh nghiệp, nhưng phải phân tích (analyze) trước.")

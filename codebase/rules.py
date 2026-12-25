@@ -129,7 +129,9 @@ def _sink_evidence(paths):
     for p in paths:
         s = p.get("sink") or {}
         ev.append({"file": s.get("file"), "line": s.get("line"), "snippet": s.get("dong") or s.get("endpoint"),
-                   "dich": s.get("endpoint"), "truong_ca_nhan": p.get("truong_ca_nhan", [])})
+                   "dich": s.get("endpoint"), "qua_ham": s.get("via", []),
+                   "dich_tu_mo_ta": s.get("dich_tu_mo_ta", False),
+                   "trich_dan": p.get("bang_chung", ""), "truong_ca_nhan": p.get("truong_ca_nhan", [])})
     return ev
 
 
@@ -137,8 +139,10 @@ def evaluate_c1(paths):
     confirmed = [p for p in paths if p.get("xac_nhan")]
     system = [p for p in confirmed if p.get("nguon") == "he_thong"]
     if system:
+        caveat = (" Đích dịch vụ được nêu trong mô tả, cần đối chiếu mã gọi API đầy đủ."
+                  if all(p.get("sink", {}).get("dich_tu_mo_ta") for p in system) else "")
         return _finding("KICH_HOAT", C1_KICH_HOAT,
-                        "App tự gửi dữ liệu cá nhân sang dịch vụ ngoài lãnh thổ Việt Nam: nghĩa vụ lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới đã phát sinh.",
+                        "App tự gửi dữ liệu cá nhân sang dịch vụ ngoài lãnh thổ Việt Nam: nghĩa vụ lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới đã phát sinh." + caveat,
                         _sink_evidence(system), han_chot=HAN_CHOT_C1, muc_phat=_penalty("C1"))
     other = [p for p in confirmed if p.get("nguon") in ("nguoi_dung_tu_nhap", "khong_ro")]
     if other:
@@ -168,6 +172,10 @@ def evaluate_c2(labels, consent):
                         "Cách xin đồng ý không hợp lệ: " + " và ".join(why) + ".",
                         [{"file": l["file"], "line": l["line"], "snippet": l["snippet"]} for l in silence + prechecked],
                         muc_phat=_penalty(*((["C2_NANG"] if silence else []) + (["C2_NANG_TICH_SAN"] if prechecked else []))))
+    if personal and consent.get("thieu_pham_vi"):
+        return _finding("KICH_HOAT", C2_KICH_HOAT,
+                        "Có bảng đồng ý đủ trường nhưng chưa thấy bằng chứng khớp chủ thể và mục đích của luồng xử lý.",
+                        consent["thieu_pham_vi"][:5], muc_phat=_penalty("C2"))
     if personal and not consent.get("du_3_truong"):
         table = consent.get("bang_consent")
         why = ("Bảng %s thiếu trường để chứng minh sự đồng ý (người dùng · thời điểm · phiên bản chính sách)." % table

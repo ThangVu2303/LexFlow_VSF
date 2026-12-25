@@ -23,8 +23,10 @@ def _line_of(files, path, line):
     return lines[line - 1].strip()[:200] if 1 <= line <= len(lines) else ""
 
 
-def _context(case, files, columns):
+def _context(case, files, columns, *, fragments=False):
     sinks = scanner.find_sinks(files)
+    if fragments:
+        scanner.case_context(files, sinks, case.get("mo_ta"))
     for s in sinks:
         s["dong"] = scanner.redact(_line_of(files, s["file"], s["line"]))
     return {"case": case, "files": files, "columns": columns, "sinks": sinks,
@@ -45,7 +47,7 @@ def scan_repo(path: str) -> dict:
 def scan_case(case: dict) -> dict:
     """scan_case · input: Case JSON (mo_ta, schema, code, loai_hinh, so_chu_the_luy_ke) · output: ngữ cảnh như scan_repo.
     Không tác động ra ngoài."""
-    return _context(case, scanner.files_from_case(case), scanner.columns_from_case(case))
+    return _context(case, scanner.files_from_case(case), scanner.columns_from_case(case), fragments=True)
 
 
 @tool

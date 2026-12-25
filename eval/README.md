@@ -1,0 +1,65 @@
+# Tự chạy benchmark LexFlow
+
+Chạy các lệnh PowerShell tại thư mục chứa `run.py`. Phần đánh giá dùng Python 3.10+ và thư viện chuẩn. Có thể chạy độc lập với web.
+
+## Kiểm tra dữ liệu
+
+```powershell
+python run.py check
+python data/cases/validate_cases.py
+python eval/build_benchmark.py --dry
+```
+
+[benchmark.csv](benchmark.csv) gồm 29 câu đánh giá C1–C3 và 1 yêu cầu ngoài phạm vi. Cột `expected` là đáp án dùng để chấm. Giữ nguyên đầu vào, đáp án và [tiêu chí chấm](metric_spec.yaml) giữa các lần đo để so sánh. Các lệnh trên chỉ kiểm tra dữ liệu.
+
+## Kiểm thử luồng dữ liệu
+
+Chạy `python eval/test_context.py -v` để kiểm tra [8 ca C1 và C2 có mã đầy đủ](benchmark-context.csv) bằng quy tắc cục bộ. Các ca gồm danh sách nhân viên và danh mục sản phẩm đi qua hai hàm, thư gửi khách và thư nội bộ, ba cách ghép chủ thể với mục đích đồng ý và URL chưa được gọi. Các kiểm thử bổ sung dùng phản hồi AI giả lập để kiểm tra bằng chứng, lọc bí mật và bản xem trước. Lệnh không gọi API và không ghi kết quả vào các lượt benchmark.
+
+Bộ quét lần qua tối đa ba tầng hàm bọc và bốn bước gán biến. Với JSON ngắn có mã rời rạc, bước xác minh có thể nhận thêm tối đa 12 dòng liên quan và mô tả ứng dụng. Cờ `dich_tu_mo_ta` cho biết nhà cung cấp chỉ được nêu trong mô tả. Kiểm tra C2 so sánh các biểu thức chủ thể và mục đích nhận diện được trong cùng tệp và hàm. Luồng ghi qua hàm dùng chung hoặc tên biến khác nhau có thể cần đối chiếu thủ công.
+
+## Đo bộ quy tắc cục bộ
+
+```powershell
+python run.py benchmark
+```
+
+Lệnh tự đặt `LEXFLOW_MODE=rule` cho tiến trình đánh giá. Có thể chạy ngay khi chưa có `.env` hay API key. Mỗi lần chạy ghi đè `eval/core-rule.csv`. Nếu cần so sánh trước và sau khi sửa, hãy lưu bản trước bằng tên riêng trước lượt tiếp theo.
+
+## Đo với AI
+
+Tạo file cấu hình nếu chưa có.
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Điền các giá trị trong `.env` ở thư mục gốc. Biến đã đặt trong PowerShell được ưu tiên hơn file này.
+
+| Biến | Cấu hình |
+|---|---|
+| `LEXFLOW_MODE` | `hybrid` để kết hợp AI và bộ quy tắc |
+| `MODEL_PROVIDER` | `openrouter`, `openai` hoặc `anthropic`. Để trống sẽ chạy mô phỏng |
+| `MODEL_NAME` | ID model được tài khoản cho phép gọi qua Chat Completions hoặc Anthropic Messages |
+| `API_KEY` | Khóa API của nhà cung cấp đã chọn |
+| `MODEL_NAME_VERIFY` | Tùy chọn, model kiểm chứng cùng nhà cung cấp. Mặc định dùng `MODEL_NAME` |
+| `MODEL_MAX_TOKENS` | Tùy chọn, số nguyên dương |
+| `MODEL_TEMPERATURE` | Tùy chọn, để trống nếu model không hỗ trợ |
+
+Với OpenRouter, đặt `MODEL_PROVIDER=openrouter`, `MODEL_NAME=openai/gpt-6-luna`, `MODEL_NAME_VERIFY=openai/gpt-6.1-terra` và dùng khóa OpenRouter trong `API_KEY`.
+
+Chạy thử ba câu trước. Các lệnh gọi AI sẽ gửi dữ liệu benchmark tới nhà cung cấp và có thể phát sinh phí.
+
+```powershell
+$env:LEXFLOW_MODE = "hybrid"
+python run.py eval --try 3
+```
+
+Khi lượt thử kết nối thành công, chạy toàn bộ bằng `python run.py eval`. Dùng tên file mà lệnh in ra để chấm. Ví dụ với lượt đầu tiên:
+
+```powershell
+python eval/grade.py eval/run-1.csv
+python run.py score eval/run-1.csv
+```
+
+Mỗi lượt AI chính thức tạo `eval/run-N.csv` và `traces/run-N.jsonl`. Giữ cặp tệp cùng số để đối chiếu khi chấm. Các lượt thử và mô phỏng không được tính vào kết quả AI chính thức.

@@ -181,7 +181,7 @@ def _snippet(lines, idx, ctx=CONTEXT):
 #   3. hàm bọc: lời gọi nằm trong hàm F có định nghĩa thấy được → mỗi chỗ gọi F( ở file khác cũng là đường ra ngoài.
 CALL_MAX = 30      # số dòng tối đa của khối đối số
 SLICE_BACK = 200   # lần ngược tối đa bao nhiêu dòng
-SLICE_HOPS = 2
+SLICE_HOPS = 4
 SLICE_MAX = 12     # số dòng liên quan tối đa thêm vào một sink
 _IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 _NOT_VAR = frozenset("""await async const let var function return new this true false null undefined if else for while
@@ -234,8 +234,14 @@ def _backward_slice(lines, lo, hi):
                 continue
             hit = [v for v in want if _assigns(lines[j], v)]
             if hit:
-                found.append(j)
-                new |= _idents(lines[j]) - set(hit)
+                # Include continuation lines in object/array assignments and chained maps.
+                end = min(lo - 1, _call_end(lines, j))
+                while end + 1 < lo and end - j < CALL_MAX and lines[end + 1].lstrip().startswith("."):
+                    end = min(lo - 1, _call_end(lines, end + 1))
+                for k in range(j, end + 1):
+                    if k not in found and len(found) < SLICE_MAX:
+                        found.append(k)
+                        new |= _idents(lines[k]) - set(hit)
                 if len(found) >= SLICE_MAX:
                     return sorted(found)
         want = new - want
@@ -267,6 +273,10 @@ def _enclosing_function(lines, i):
     for j in range(i, max(-1, i - SLICE_BACK), -1):
         m = _FUNC_DEF.search(lines[j])
         if m:
+            if j < i:
+                body = "\n".join(_code_only(line) for line in lines[j:i])
+                if body.count("{") <= body.count("}"):
+                    return None
             name = m.group(1) or m.group(2)
             return None if name in _NOT_WRAPPER or len(name) < 4 else name
     return None
@@ -281,15 +291,30 @@ def _wrapper_calls(files, sink):
     call = re.compile(r"(?<![\w$.])%s\s*\(" % re.escape(name))
     out = []
     for path in sorted(files):
-        if path == sink["file"]:
+        if name not in files[path]:
             continue
+        # A named import with a different target must not link unrelated helpers.
+        if path != sink["file"]:
+            imports = re.findall(r"""import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)""", files[path])
+            targets = [target for names, target in imports if name in re.split(r"[,\s]+", names)]
+            if targets and not any(os.path.splitext(sink["file"])[0].endswith(
+                    os.path.splitext(t)[0].lstrip("@./")) for t in targets):
+                continue
         flines = files[path].split("\n")
         for i, line in enumerate(flines):
-            if line.lstrip().startswith(("//", "#", "*")) or _IMPORT_LINE.search(line) or _FUNC_DEF.search(line):
+            definition = _FUNC_DEF.search(line)
+            if line.lstrip().startswith(("//", "#", "*")) or _IMPORT_LINE.search(line):
+                continue
+            if definition and name in definition.groups():
                 continue
             if call.search(_STRING_LIT.sub('""', line)):
                 s = _sink_at(path, flines, i, sink["kind"], sink["endpoint"])
+                if path == sink["file"] and i + 1 == sink["line"]:
+                    continue
                 s["qua_ham"] = {"ten": name, "file": sink["file"], "line": sink["line"]}
+                s["via"] = [{"file": sink["file"], "line": sink["line"]}] + sink.get("via", [])
+                s["snippet"] += "\n// → %s:%d (%s)\n%s" % (
+                    redact(sink["file"]), sink["line"], name, sink["snippet"][:3500])
                 out.append(s)
                 if len(out) >= 5:
                     return out
@@ -304,6 +329,7 @@ def find_sinks(files: dict) -> list:
         lines = files[path].split("\n")
         hits = []
         ai_import = None
+        urls = {}
         for i, line in enumerate(lines):
             if line.lstrip().startswith(("//", "#", "*")):
                 continue
@@ -313,7 +339,21 @@ def find_sinks(files: dict) -> list:
                 continue
             if _SDK_IMPORT.search(line):  # dòng import SDK không phải lời gọi; sink là dòng gọi
                 continue
-            m = _AI_CALL.search(line) or _AI_URL.search(line)
+            # Resolve named URL constants at the request, even far below the declaration.
+            decl = re.search(r"""\b(?:const|let|var)\s+(\w+)\s*=\s*['"`](https?://[\w.-]+)""", line)
+            if decl:
+                host = decl[2].split("://")[1].lower()
+                if not host.endswith(_NOT_FOREIGN + _SKIP_HTTP_HOSTS):
+                    urls[decl[1]] = (i, "ai_nuoc_ngoai" if _AI_URL.search(host) else
+                                     "email" if host.endswith(_EMAIL_HOSTS) else "http_ngoai", host)
+                    if not re.search(r"\b(?:fetch|axios)\b", _code_only(line)):
+                        continue
+            request = re.search(r"\b(?:fetch|axios(?:\.\w+)?)\s*\(\s*(\w+)\s*[,)]", _code_only(line))
+            if request and request[1] in urls:
+                _, kind, host = urls[request[1]]
+                hits.append((i, kind, host))
+                continue
+            m = _AI_URL.search(line) or _AI_CALL.search(line)
             if m:
                 hits.append((i, "ai_nuoc_ngoai", m.group(1)))
                 continue
@@ -336,14 +376,112 @@ def find_sinks(files: dict) -> list:
         for i, kind, endpoint in sorted(hits):
             sinks.append(_sink_at(path, lines, i, kind, endpoint))
     out, seen = [], set()
-    for s in sinks:   # chỗ gọi qua hàm bọc đứng ngay sau sink gốc, để không bị cắt bởi giới hạn số sink gửi model
-        out.append(s)
-        seen.add((s["file"], s["line"]))
-        for w in _wrapper_calls(files, s):
-            if (w["file"], w["line"]) not in seen:
-                seen.add((w["file"], w["line"]))
-                out.append(w)
+    for root in sinks:
+        queue = [(root, 0)]
+        while queue:
+            s, depth = queue.pop(0)
+            key = (s["file"], s["line"], s["endpoint"])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(s)
+            if depth < 3:
+                queue.extend((w, depth + 1) for w in _wrapper_calls(files, s))
     return out
+
+
+_PROVIDERS = {
+    "anthropic": r"\b(?:claude|anthropic)\b",
+    "openai": r"\b(?:openai|chatgpt|gpt-\d)\b",
+    "google": r"\bgemini\b",
+}
+
+
+def case_context(files, sinks, description):
+    """Fragments may omit the wrapper definition. Keep hypotheses separate from verified code."""
+    desc = redact(str(description or "")[:400])
+    rows = []
+    for path, text in files.items():
+        for i, line in enumerate(text.split("\n"), 1):
+            if line.strip() and not line.strip().startswith(("//", "/*", "*")):
+                rows.append((path, i, line.strip()))
+                if len(rows) > 40:
+                    return
+    providers = [k for k, pat in _PROVIDERS.items() if re.search(pat, desc, re.I)]
+    if not sinks and len(providers) == 1:
+        for path, i, line in rows:
+            if re.search(r"\bmessages\s*:\s*\[.*\brole\s*:.*\bcontent\s*:", line):
+                s = _sink_at(path, files[path].split("\n"), i - 1, "ai_nuoc_ngoai", providers[0])
+                s["dich_tu_mo_ta"] = True
+                sinks.append(s)
+                break
+    for s in sinks:
+        if s["kind"] not in ("email", "ai_nuoc_ngoai"):
+            continue
+        s["mo_ta"] = desc
+        if len(sinks) > 1 or s.get("via"):
+            continue
+        # Additional fragments are candidates for verification only, never automatic matches.
+        parts = []
+        for path, i, line in rows:
+            if path == s["file"] and (s["tu_dong"] <= i <= s["den_dong"] or i in s["dong_lien_quan"]):
+                continue
+            if not re.search(r"\b(?:select|map|body|messages|system|content|role|to|email|phone|audio|roster|"
+                             r"req|request|prompt|import|await)\b|\$\{", line, re.I):
+                continue
+            parts.append({"file": redact(path), "line": i, "text": redact(line)[:300]})
+            if len(parts) >= 12:
+                break
+        s["fragments"] = parts
+
+
+def _scope(text):
+    """Normalize explicit purpose and subject references in a write or payload."""
+    purpose = re.search(r"""(?:purpose|muc_dich|mucDich)['"]?\s*:\s*['"]([\w -]+)['"]""", text, re.I)
+    actor = re.search(r"""(?:user_id|customer_id|subject_id|phone|email|sdt|userId)['"]?\s*:\s*([\w$]+)(?=\.|[,}\s]|$)""", text)
+    return (normalize(purpose[1]).replace("-", "_").replace(" ", "_") if purpose else "",
+            actor[1] if actor else "")
+
+
+def _consent_gaps(files, tables):
+    """Compare explicit processing scopes with consent writes, preserving each write separately."""
+    writes, uses = [], []
+    for path, text in files.items():
+        if path.endswith((".sql", ".json")):
+            continue
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            if line.strip().startswith(("//", "/*", "*")):
+                continue
+            write = re.search(r"""\.from\(\s*['"]([\w.]+)['"]\s*\)\s*\.(?:insert|upsert)\(""", line)
+            if write and normalize(write[1].split(".")[-1]) in tables:
+                block = "\n".join(lines[i:_call_end(lines, i)+1])
+                ref = re.search(r"\.(?:insert|upsert)\(\s*(\w+)\s*[,)]", block)
+                if ref:
+                    for j in range(i - 1, max(-1, i - SLICE_BACK), -1):
+                        if _assigns(lines[j], ref[1]):
+                            block = "\n".join(lines[j:min(i, _call_end(lines, j) + 1)])
+                            break
+                purpose, actor = _scope(block)
+                writes.append((purpose, actor, path, _enclosing_function(lines, i)))
+                continue
+            if not re.search(r"\b(?:body|payload|send|process|upload|track)\b|audio/|MediaRecorder|recording|ghi_?am|cuoc_?goi", line, re.I):
+                continue
+            block = "\n".join(lines[i:_call_end(lines, i)+1])
+            purpose, actor = _scope(block)
+            recording = re.search(r"audio/|MediaRecorder|recording(?:Url|Data|_url|_data)|ghi_?am|cuoc_?goi", line, re.I)
+            if recording and re.search(r"call|cuoc[-_]?goi|ghi[-_]?am|recording", path + " " + line, re.I):
+                purpose = purpose or "call_recording"
+            elif not purpose or not re.search(r"\b(?:body|payload|send|process|upload|track)\b", line, re.I):
+                continue
+            uses.append((purpose, actor, path, i + 1, _enclosing_function(lines, i)))
+    gaps = []
+    for purpose, actor, path, line, fn in uses:
+        if not any(p == purpose and f == path and function == fn and actor and a == actor
+                   for p, a, f, function in writes):
+            gaps.append({"file": path, "line": line, "snippet": "Mục đích " + purpose +
+                         (" · chủ thể " + actor if actor else "")})
+    return gaps
 
 
 # ---------------------------------------------------------------- consent
@@ -390,6 +528,7 @@ def find_consent(files: dict, columns: list) -> dict:
         for m in _CONSENT_INSERT.finditer(text):
             logged.add(normalize(m.group(1).split(".")[-1]))
     best, full = None, False
+    complete = set()
     for table, cols in by_table.items():
         if _CONSENT_TABLE.search(table) or table in logged:
             ok = (any(_USER_COL.search(c) for c in cols) and any(_TIME_COL.search(c) for c in cols)
@@ -404,6 +543,8 @@ def find_consent(files: dict, columns: list) -> dict:
                   and any(_TIME_COL.search(c) for c in embedded) and any(_VERSION_COL.search(c) for c in embedded))
             if not strong and not ok:
                 continue  # chỉ có cột mơ hồ mà không đủ 3 trường → không coi là nơi lưu đồng ý
+        if ok:
+            complete.add(table)
         if best is None or (ok and not full):
             best, full = table, ok
     tich_san, im_lang = [], []
@@ -416,7 +557,8 @@ def find_consent(files: dict, columns: list) -> dict:
                     tich_san.append({"file": path, "line": i + 1, "snippet": redact(line.strip())})
             if _SILENCE.search(line):
                 im_lang.append({"file": path, "line": i + 1, "snippet": redact(line.strip())})
-    return {"bang_consent": best, "du_3_truong": full, "tich_san": tich_san, "im_lang_dong_y": im_lang}
+    return {"thieu_pham_vi": _consent_gaps(files, complete) if complete else [],
+            "bang_consent": best, "du_3_truong": full, "tich_san": tich_san, "im_lang_dong_y": im_lang}
 
 
 # ---------------------------------------------------------------- repo và case

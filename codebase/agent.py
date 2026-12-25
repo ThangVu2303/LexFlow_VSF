@@ -19,6 +19,7 @@ import re
 
 import legal
 import report
+import verify
 from ai import call_model
 from tools import (MAX_STEPS, apply_rules, classify_columns, draft_dpia, scan_case, scan_repo,  # noqa: F401
                    verify_paths)
@@ -74,7 +75,7 @@ def _sent_list(mode, ctx, paths):
     for p in paths:
         s = p["sink"]
         if "tu_dong" in s and p.get("_asked", True):
-            sent.append("%s:%s-%s (đã lọc secret)" % (s["file"], s["tu_dong"], s["den_dong"]))
+            sent.append(verify.sent_locations(s))
     return sent
 
 

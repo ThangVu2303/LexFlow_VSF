@@ -72,6 +72,7 @@ RETRY_WAITS = (2, 4)               # giây chờ trước lần thử lại th�
 RETRY_STATUS = {408, 409, 429}     # cộng mọi mã 5xx
 SHOW_RAW = False   # đổi thành True để in nguyên phản hồi của API khi cần tìm tên trường
 URL_OPENAI = "https://api.openai.com/v1/chat/completions"
+URL_OPENROUTER = "https://openrouter.ai/api/v1/chat/completions"
 URL_CLAUDE = "https://api.anthropic.com/v1/messages"
 
 
@@ -118,18 +119,28 @@ def post_json(url, headers, body, timeout=60):
     return data
 
 
-def call_openai(system, user, model):
+def call_openai(system, user, model, *, url=URL_OPENAI):
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
     body = {"model": model, "messages": messages}
     if MODEL_MAX_TOKENS is not None:
         body["max_completion_tokens"] = MODEL_MAX_TOKENS   # tính cả token suy luận
     if MODEL_TEMPERATURE is not None:
         body["temperature"] = MODEL_TEMPERATURE
-    data = post_json(URL_OPENAI, {"Authorization": "Bearer " + API_KEY}, body)
+    data = post_json(url, {"Authorization": "Bearer " + API_KEY}, body)
+    if data.get("error"):
+        error = data["error"]
+        message = error.get("message") if isinstance(error, dict) else error
+        raise RuntimeError(mask_key(str(message)[:300]))
+    if not data.get("choices") or not data.get("usage"):
+        raise RuntimeError("Phản hồi model thiếu kết quả hoặc thống kê token.")
     # completion_tokens đã GỒM token suy luận (đã kiểm 27/11 với gpt-6-luna: 31 = 21 suy luận + 10 trả lời).
     u = data["usage"]
     return {"text": data["choices"][0]["message"].get("content") or "",
             "tokens_in": u["prompt_tokens"], "tokens_out": u["completion_tokens"]}
+
+
+def call_openrouter(system, user, model):
+    return call_openai(system, user, model, url=URL_OPENROUTER)
 
 
 def call_claude(system, user, model):
@@ -143,7 +154,7 @@ def call_claude(system, user, model):
     return {"text": text, "tokens_in": u["input_tokens"], "tokens_out": u["output_tokens"]}
 
 
-PROVIDERS = {"openai": call_openai, "anthropic": call_claude}
+PROVIDERS = {"openai": call_openai, "openrouter": call_openrouter, "anthropic": call_claude}
 
 
 @model_call
