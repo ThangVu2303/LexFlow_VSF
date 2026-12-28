@@ -131,12 +131,13 @@ def _sink_evidence(paths):
         ev.append({"file": s.get("file"), "line": s.get("line"), "snippet": s.get("dong") or s.get("endpoint"),
                    "dich": s.get("endpoint"), "qua_ham": s.get("via", []),
                    "dich_tu_mo_ta": s.get("dich_tu_mo_ta", False),
+                   "doan_ma": p.get("trich_dan", []), "thieu_bang_chung": p.get("thieu_bang_chung"),
                    "trich_dan": p.get("bang_chung", ""), "truong_ca_nhan": p.get("truong_ca_nhan", [])})
     return ev
 
 
 def evaluate_c1(paths):
-    confirmed = [p for p in paths if p.get("xac_nhan")]
+    confirmed = [p for p in paths if p.get("xac_nhan") and not p.get("resolved_by_caller")]
     system = [p for p in confirmed if p.get("nguon") == "he_thong"]
     if system:
         caveat = (" Đích dịch vụ được nêu trong mô tả, cần đối chiếu mã gọi API đầy đủ."
@@ -145,6 +146,11 @@ def evaluate_c1(paths):
                         "App tự gửi dữ liệu cá nhân sang dịch vụ ngoài lãnh thổ Việt Nam: nghĩa vụ lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới đã phát sinh." + caveat,
                         _sink_evidence(system), han_chot=HAN_CHOT_C1, muc_phat=_penalty("C1"))
     other = [p for p in confirmed if p.get("nguon") in ("nguoi_dung_tu_nhap", "khong_ro")]
+    gaps = list(dict.fromkeys(p["thieu_bang_chung"] for p in other if p.get("thieu_bang_chung")))
+    if gaps:
+        return _finding("CAN_LUAT_SU", C1_CAN_LUAT_SU,
+                        "Chưa đủ bằng chứng để kết luận. " + " ".join(gaps),
+                        _sink_evidence(other), thieu_bang_chung=True)
     if other:
         return _finding("CAN_LUAT_SU", C1_CAN_LUAT_SU,
                         "Dữ liệu gửi ra ngoài là chữ người dùng tự nhập hoặc chưa xác định được nguồn; có thể thuộc trường hợp không phải đánh giá tác động — cần luật sư xem.",

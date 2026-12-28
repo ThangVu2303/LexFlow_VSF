@@ -27,6 +27,7 @@ def _context(case, files, columns, *, fragments=False):
     sinks = scanner.find_sinks(files)
     if fragments:
         scanner.case_context(files, sinks, case.get("mo_ta"))
+    scanner.link_requests(files, sinks)
     for s in sinks:
         s["dong"] = scanner.redact(_line_of(files, s["file"], s["line"]))
     return {"case": case, "files": files, "columns": columns, "sinks": sinks,
@@ -73,6 +74,16 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
             res = verify.verify_path_llm(s, pii_columns)
         res["sink"] = s
         out.append(res)
+    # A wrapper declaration and its calls represent the same endpoint. A resolved
+    # caller supersedes an unknown parameter, but never hide other unresolved callers.
+    resolved = {(via["file"], via["line"]) for p in out if not p.get("thieu_bang_chung")
+                and p["sink"]["kind"] == "email" and verify._recipient(p["sink"]) != "khong_ro"
+                for via in p["sink"].get("via", [])}
+    for path in out:
+        sink = path["sink"]
+        if (sink["kind"] == "email" and path.get("thieu_bang_chung")
+                and (sink["file"], sink["line"]) in resolved):
+            path["resolved_by_caller"] = True
     return out
 
 

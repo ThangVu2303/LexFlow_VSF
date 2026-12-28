@@ -18,6 +18,31 @@ Chạy `python eval/test_context.py -v` để kiểm tra [8 ca C1 và C2 có mã
 
 Bộ quét lần qua tối đa ba tầng hàm bọc và bốn bước gán biến. Với JSON ngắn có mã rời rạc, bước xác minh có thể nhận thêm tối đa 12 dòng liên quan và mô tả ứng dụng. Cờ `dich_tu_mo_ta` cho biết nhà cung cấp chỉ được nêu trong mô tả. Kiểm tra C2 so sánh các biểu thức chủ thể và mục đích nhận diện được trong cùng tệp và hàm. Luồng ghi qua hàm dùng chung hoặc tên biến khác nhau có thể cần đối chiếu thủ công.
 
+## Đo phiên bản thứ ba
+
+Chạy tại thư mục gốc. Hai lệnh đầu kiểm thử cục bộ. Lệnh eval gọi model có tính phí khi cấu hình OpenRouter. Dùng đúng số lượt mà chương trình in ra nếu đã có run-3.csv.
+
+~~~powershell
+python eval/test_context.py -v
+python eval/holdout.py --mode hybrid --check
+$env:LEXFLOW_MODE = "hybrid"
+python run.py eval
+python eval/grade.py eval/run-3.csv
+python run.py score eval/run-3.csv
+~~~
+
+Bộ xác minh chấp nhận tối đa tám đoạn mã riêng biệt. Kết quả C1 lưu các đoạn khớp cùng vị trí trong trường doan_ma. Nếu thiếu mã gửi dữ liệu hoặc chưa truy ra người nhận, xem thieu_bang_chung và lời giải thích ở trạng thái CAN_LUAT_SU. Bộ quét tĩnh hỗ trợ URL nội bộ viết trực tiếp, các route Next.js, đối số theo vị trí và một số kiểu gán biến. Route động và mã tạo khi chạy vẫn cần đối chiếu thủ công.
+
+### Đánh giá cuối trên holdout
+
+Quy ước tại [mục 9](../data/cases/LABELING.md#L244) dành 10 ca holdout cho một lần chấm sau khi chốt mã. Lệnh dưới đây gọi model và có thể phát sinh phí. Để đo bằng quy tắc cục bộ, chọn chế độ rule thay cho hybrid trước khi chạy. Không sử dụng kết quả để chỉnh prompt.
+
+~~~powershell
+python eval/holdout.py --mode hybrid
+~~~
+
+Kết quả tổng hợp lưu ở eval/holdout-result.json kèm mã băm phiên bản lõi. Lệnh từ chối ghi đè kết quả cũ. Đầu vào gửi cho agent loại bỏ id và nhãn. Lệnh không thay đổi benchmark 30 ca hoặc tạo lượt run-N.
+
 ## Đo bộ quy tắc cục bộ
 
 ```powershell

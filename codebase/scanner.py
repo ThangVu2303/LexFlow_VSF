@@ -264,6 +264,9 @@ def _sink_at(path, lines, i, kind, endpoint):
     lo, hi = max(0, i - CONTEXT), min(len(lines) - 1, max(i + CONTEXT, end))
     extra = _backward_slice(lines, lo, hi)
     return {"file": path, "line": i + 1, "kind": kind, "endpoint": endpoint,
+            "sources": [{"file": path, "line": j + 1, "text": redact(lines[j].strip())}
+                        for j in list(range(lo, hi + 1)) + extra if lines[j].strip()],
+            "flow": _flow_lines(lines, i, end),
             "snippet": _with_related(lines, lo, hi, extra), "tu_dong": lo + 1, "den_dong": hi + 1,
             "dong_lien_quan": [j + 1 for j in extra]}
 
@@ -282,6 +285,76 @@ def _enclosing_function(lines, i):
     return None
 
 
+def _arguments(text):
+    """Read a JS argument list after its opening parenthesis, preserving nested literals."""
+    masked = _STRING_LIT.sub(lambda m: " " * len(m[0]), text)
+    start, depth, parts = 0, 0, []
+    for i, ch in enumerate(masked):
+        if depth == 0 and ch in ",)":
+            parts.append(text[start:i].strip())
+            if ch == ")":
+                return parts
+            start = i + 1
+        elif ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth -= 1
+    return []
+
+
+def _bindings(name, definition, call):
+    params = re.search(r"\b" + re.escape(name) + r"\s*(?:=\s*(?:async\s*)?)?\(", definition)
+    if not params:
+        return {}
+    values = {}
+    for param, arg in zip(_arguments(definition[params.end():]), _arguments(call)):
+        key = param.split(":")[0].strip().rstrip("?")
+        if key.isidentifier() and arg:
+            values[key] = redact(arg)[:300]
+    return values
+
+
+def _flow_lines(lines, start, end):
+    """Only arguments and their upstream assignments, excluding neighbouring statements."""
+    relevant = _backward_slice(lines, start, end) + list(range(start, end + 1))
+    return redact("\n".join(lines[i] for i in relevant))
+
+
+def link_requests(files, sinks):
+    """Match literal frontend requests to Next.js handlers and fields used by the outgoing call."""
+    routes = {}
+    for s in sinks:
+        route = re.search(r"(?:^|/)(api/[^.]+?)(?:/route)?\.[jt]sx?$", s["file"])
+        if route:
+            routes.setdefault("/" + route[1], []).append(s)
+    if not routes:
+        return
+    for path, text in files.items():
+        if "/api/" not in text or not path.endswith((".ts", ".tsx", ".js", ".jsx")):
+            continue
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            m = re.search(r"""\b(?:fetch|axios\.(?:post|put|patch))\s*\(\s*['"`](/api/[^'"`?]+)""", line)
+            if not m or m[1] not in routes or line.strip().startswith(("//", "*")):
+                continue
+            end = _call_end(lines, i)
+            payload = _flow_lines(lines, i, end)
+            for s in routes[m[1]]:
+                flow = s.get("flow", "")
+                if not re.search(r"\b(?:req|request)\.(?:json\(|body)", flow):
+                    continue
+                keys = set(re.findall(r"""(?:[{,]\s*)['"]?(\w+)['"]?\s*:""", payload))
+                # A destructured but unused field is not evidence of onward transfer.
+                used = re.sub(r"\b(?:const|let|var)\s*\{[^}]*\}\s*=", "", flow)
+                fields = sorted((keys - {"body", "headers", "method"}) & _idents(used))
+                if not fields:
+                    continue
+                links = s.setdefault("requests", [])
+                if len(links) < 3:
+                    links.append({"file": redact(path), "line": i + 1, "fields": fields,
+                                  "text": payload[:1500]})
+
+
 def _wrapper_calls(files, sink):
     """Hàm bọc: sink nằm trong hàm F (định nghĩa thấy được) → các chỗ gọi F( ở file khác."""
     lines = files[sink["file"]].split("\n")
@@ -289,6 +362,9 @@ def _wrapper_calls(files, sink):
     if not name:
         return []
     call = re.compile(r"(?<![\w$.])%s\s*\(" % re.escape(name))
+    start = sink["line"] - 1
+    j = next(j for j in range(start, -1, -1) if _FUNC_DEF.search(lines[j]))
+    signature = "\n".join(lines[j:min(start + 1, j + 8)])
     out = []
     for path in sorted(files):
         if name not in files[path]:
@@ -307,14 +383,22 @@ def _wrapper_calls(files, sink):
                 continue
             if definition and name in definition.groups():
                 continue
-            if call.search(_STRING_LIT.sub('""', line)):
+            match = call.search(_STRING_LIT.sub(lambda m: " " * len(m[0]), line))
+            if match:
                 s = _sink_at(path, flines, i, sink["kind"], sink["endpoint"])
                 if path == sink["file"] and i + 1 == sink["line"]:
                     continue
+                args = "\n".join(flines[i:i + CALL_MAX])[match.end():]
+                bindings = _bindings(name, signature, args)
+                used = _idents(sink["flow"])
+                bindings = {key: value for key, value in bindings.items() if key in used}
+                s["bindings"] = [bindings] + sink.get("bindings", [])
+                s["destination_flow"] = sink.get("destination_flow", sink["flow"])
                 s["qua_ham"] = {"ten": name, "file": sink["file"], "line": sink["line"]}
                 s["via"] = [{"file": sink["file"], "line": sink["line"]}] + sink.get("via", [])
                 s["snippet"] += "\n// → %s:%d (%s)\n%s" % (
                     redact(sink["file"]), sink["line"], name, sink["snippet"][:3500])
+                s["sources"].extend(row for row in sink["sources"] if row["text"] in sink["snippet"][:3500])
                 out.append(s)
                 if len(out) >= 5:
                     return out
