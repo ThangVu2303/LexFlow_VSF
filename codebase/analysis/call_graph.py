@@ -1,7 +1,8 @@
 """Call edges and bounded, per-caller argument environments. No runtime imports."""
 from collections import defaultdict, deque
 from . import limit
-from .parser import args, text
+from .parser import args, field, text
+import re
 from .symbols import FUNCTIONS, ancestor
 
 
@@ -59,6 +60,17 @@ class CallGraph:
                 continue
             self.distance[node] = depth
             queue.extend((child, depth + 1) for child in self.edges[node])
+
+    def role(self, call, env, host):
+        """A notification is still checked and contributes to the aggregate finding."""
+        if not self.entries or self.index.path(call) in self.entries:
+            return "primary"
+        names = [text(field(site, "function")) for site in env.values() if site]
+        notification = any(re.search(r"notify|notification|alert|send(?:Telegram|Slack|Discord)|webhook",
+                                     name, re.I) for name in names)
+        if notification and host in ("api.telegram.org", "hooks.slack.com", "discord.com", "discordapp.com"):
+            return "notification"
+        return "related"
 
     def routes(self, call):
         """Separate invocations of a shared wrapper. Bound cycles and path explosion."""

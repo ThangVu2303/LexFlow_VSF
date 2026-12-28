@@ -12,6 +12,8 @@
 from analysis.context import build
 from tracing import note, decision
 import os
+import json
+from copy import deepcopy
 import classify
 import rules
 import scanner
@@ -75,6 +77,7 @@ def rank_sinks(sinks, pii_columns):
         fields = " ".join(ast.get("fields", ()))
         distance = sink.get("distance")
         weights = {
+            "database_payload": 20 if ast.get("payload_fields") else 0,
             "entry": 35 if sink.get("entry") else 0,
             "reachable": max(1, 20 - distance * 3) if distance is not None else 0,
             "personal": 30 if verify.pii_in_snippet(fields, pii_columns) or verify.pii_fields_in_code(fields) else 0,
@@ -103,8 +106,11 @@ def _diagnose(rank, item, res=None):
     info = res or {}
     decision(sink_id="sink_%03d" % number, rank=rank, score=score, factors=factors,
              flags=ast.get("flags", []), distance=sink.get("distance"),
-             selected=res is not None, reason=verify.reason_code(info) if res is not None else "budget",
-             method=("model" if info.get("_asked", True) else "static") if res is not None else "skipped",
+             flow_role=sink.get("flow_role", "primary"), endpoint_id=sink.get("endpoint_id"),
+             database_link=bool(ast.get("payload_fields")), payload_flags=ast.get("payload_flags", []),
+             first_gap=info.get("first_gap"), gap=verify.evidence_gap(sink, info) if res else None,
+             reused=bool(info.get("_reused")), selected=res is not None, reason=verify.reason_code(info) if res is not None else "budget",
+             method="cache" if info.get("_reused") else ("model" if info.get("_asked", True) else "static") if res is not None else "skipped",
              evidence_status=info.get("evidence_status"), second_pass=bool(info.get("second_pass")),
              fragments=len(sink.get("fragments", [])), request_link=bool(sink.get("requests")))
 
@@ -117,15 +123,19 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
     out = []
     ranked = rank_sinks(sinks, pii_columns)
     asked = 0
+    endpoints, cache = {}, {}
     for rank, item in enumerate(ranked, 1):
         s = item[2]
+        endpoint = (s.get("kind"), s.get("endpoint"))
+        s["endpoint_id"] = endpoints.setdefault(endpoint, "dest_%02d" % (len(endpoints) + 1))
+        s["sink_id"] = "sink_%03d" % item[1]
         ast = s.get("ast")
         static = verify.verify_path_rule(s, pii_columns) if mode == "rule" or ast else None
         certain = (ast and not ast["flags"] and static.get("nguon") == "he_thong"
                    and verify.pii_fields_in_code(" ".join(ast["fields"]))
                    and any(x["operation"] == "property" for x in ast["steps"])
                    and not s.get("dich_tu_mo_ta"))
-        if static and static.get("linked_profile"):
+        if static and (static.get("linked_profile") or static.get("database_payload")):
             certain = True
         if ast and s.get("kind") == "email" and verify._recipient(s) == "dong" and ast.get("recipient_fields"):
             certain = static.get("nguon") == "he_thong"
@@ -133,11 +143,23 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
             res = static
             res["_asked"] = False
         else:
-            if asked >= MAX_STEPS:
+            # Reuse only within one request, with identical endpoint, evidence and bindings.
+            fingerprint = json.dumps(
+                [endpoint, verify.evidence_text(s), verify._recipient(s) if s.get("kind") == "email" else "",
+                 {k: s.get(k) for k in ("file", "line", "flow_role", "bindings", "via", "requests",
+                                       "sources", "fragments", "expansion", "call_sites", "dich_tu_mo_ta")},
+                 {k: (ast or {}).get(k) for k in ("flags", "fields", "payload_fields", "request_fields")}],
+                sort_keys=True, ensure_ascii=False)
+            if fingerprint in cache:
+                res = dict(deepcopy(cache[fingerprint]), _reused=True, _asked=False)
+            elif asked >= MAX_STEPS:
                 _diagnose(rank, item)
                 continue
-            asked += 1
-            res = verify.verify_path_llm(s, pii_columns)
+            else:
+                asked += 1
+                res = verify.verify_path_llm(s, pii_columns)
+                if not verify.evidence_gap(s, res):
+                    cache[fingerprint] = deepcopy(res)
         status = ("INSUFFICIENT" if res.get("thieu_bang_chung") or
                   (res["xac_nhan"] and res["nguon"] == "khong_ro") else
                   "VERIFIED" if res["xac_nhan"] else "NO_PERSONAL_DATA")

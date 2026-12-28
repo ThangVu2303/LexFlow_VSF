@@ -175,9 +175,11 @@ def pii_fields_in_code(snippet: str) -> list:
 def linked_profile_fields(sink, pii_columns):
     """A profile property posted to a route and interpolated directly by that handler."""
     ast = sink.get("ast", {})
-    if set(ast.get("flags", [])) & {"transformation", "unknown_function", "limit", "cycle"}:
-        return []
     linked = set(ast.get("request_fields", [])) & set(ast.get("interpolated", []))
+    if set(ast.get("flags", [])) & {"transformation", "cycle"}:
+        return []
+    if set(ast.get("flags", [])) & {"unknown_function", "limit", "dynamic_key"}:
+        linked &= set(ast.get("payload_interpolated", []))
     fields = []
     for req in sink.get("requests", []):
         for key in linked.intersection(req["fields"]):
@@ -191,6 +193,12 @@ def verify_path_rule(sink: dict, pii_columns: list) -> dict:
     """Chế độ A: sink nhắc tên cột cá nhân, hoặc tên trường trùng từ khoá dữ liệu cá nhân
     → coi là hệ thống gửi dữ liệu cá nhân ra ngoài."""
     ast = sink.get("ast")
+    if ast and ast.get("payload_fields") and not sink.get("dich_tu_mo_ta"):
+        # Only accept a named DB column classified as personal on a clean content branch.
+        fields = set(ast["payload_fields"])
+        hits = [f"{c['table']}.{c['column']}" for c in pii_columns if c["column"] in fields]
+        if hits:
+            return dict(xac_nhan=True, truong_ca_nhan=hits, nguon="he_thong", database_payload=True)
     linked = linked_profile_fields(sink, pii_columns)
     if linked and not sink.get("dich_tu_mo_ta"):
         return {"xac_nhan": True, "truong_ca_nhan": linked, "nguon": "he_thong", "linked_profile": True}
@@ -264,6 +272,12 @@ def evidence_text(sink):
     if sink.get("ast"):
         text += "\nBước truy vết tĩnh (chỉ đối chiếu): " + " → ".join(
             "%s:%d %s" % (s["file"], s["line"], s["operation"]) for s in sink["ast"]["steps"] if s["operation"] in ("argument", "binding", "callback_input", "send"))
+    if sink.get("_gap"):
+        text += "\nMắt xích cần kiểm tra lại: " + sink["_gap"]
+    if sink.get("flow_role") == "notification":
+        text += "\nĐây là nhánh thông báo. Kiểm tra riêng người nhận, nội dung và các trường đính kèm."
+    if sink.get("ast", {}).get("payload_fields"):
+        text += "\nTrường được truy từ SELECT đến nội dung gửi (đối chiếu với mã): " + ", ".join(sink["ast"]["payload_fields"])
     if sink.get("ast"):
         text += "\nChỉ xét lời gọi này và các đối số đã nối. Không dùng trường của phản hồi làm bằng chứng gửi đi."
     if sink.get("bindings"):
@@ -354,16 +368,55 @@ def _verify_once(sink: dict, pii_columns: list) -> dict:
     return res
 
 
+def evidence_gap(sink, result):
+    if not (result.get("thieu_bang_chung") or (result.get("xac_nhan") and result.get("nguon") == "khong_ro")):
+        return None
+    reason = reason_code(result)
+    if reason in ("invalid_reply", "recipient_unknown", "endpoint_unknown", "unlinked_quotes", "quote_mismatch"):
+        return reason
+    ast = sink.get("ast", {})
+    flags = set(ast.get("payload_flags", [])) or set(ast.get("flags", []))
+    if ast.get("payload_fields"):
+        return "field_semantics"
+    for flag in ("dynamic_key", "transformation", "parameter", "limit", "unknown_source", "unknown_function", "cycle", "projection_unknown"):
+        if flag in flags:
+            return flag
+    return "origin_unknown" if reason == "origin_unknown" else "payload_unknown"
+
+
+def targeted_expansion(sink, gap):
+    extra = sink.get("expansion", [])
+    priority = {
+        "parameter": {"argument", "binding", "assignment", "parameter_definition"},
+        "dynamic_key": {"unresolved_key", "resolved_key", "assignment"},
+        "limit": {"iteration", "branch", "return_value", "parameter_definition"},
+        "unknown_function": {"return_value", "parameter_definition", "argument"},
+        "field_semantics": {"database", "projection", "interpolation", "map_callback"},
+        "recipient_unknown": {"argument", "binding", "property"},
+        "transformation": {"template", "map", "join", "map_callback"},
+    }.get(gap, {"database", "projection", "argument", "outbound_field", "property"})
+    seen = {(x.get("file"), x.get("line"), x["text"]) for x in sink.get("sources", []) + sink.get("fragments", [])}
+    rows = []
+    for x in sorted(extra, key=lambda r: r.get("operation") not in priority):
+        key = (x.get("file"), x.get("line"), x["text"])
+        if key not in seen:
+            rows.append(x)
+            seen.add(key)
+    return rows[:12]
+
+
 def verify_path_llm(sink, pii_columns):
     first = _verify_once(sink, pii_columns)
-    extra = sink.get("expansion")
-    if not first.get("thieu_bang_chung") or not extra or not enabled("AI_SECOND_PASS_ENABLED"):
+    gap = evidence_gap(sink, first)
+    extra = targeted_expansion(sink, gap) if gap else []
+    if not gap or not extra or not enabled("AI_SECOND_PASS_ENABLED"):
         return first
     note("V4: kiểm chứng bổ sung với %d đoạn mã mới" % len(extra))
-    expanded = dict(sink, _expanded=True, fragments=sink.get("fragments", []) + extra)
+    expanded = dict(sink, _expanded=True, _gap=gap, fragments=sink.get("fragments", []) + extra)
     second = _verify_once(expanded, pii_columns)
     if second.get("thieu_bang_chung") and first.get("trich_dan"):
         second["trich_dan"] = first["trich_dan"] + second.get("trich_dan", [])
         second["evidence_status"] = "PARTIAL"
+    second["first_gap"] = gap
     second["second_pass"] = True
     return second

@@ -139,6 +139,28 @@ def _sink_evidence(paths):
 
 
 def evaluate_c1(paths):
+    """Preserve the whole-case verdict and independently expose each destination and role."""
+    result = _c1_verdict(paths)
+    groups = {}
+    for path in paths:
+        if path.get("resolved_by_caller"):
+            continue
+        sink = path.get("sink") or {}
+        key = (sink.get("endpoint_id") or sink.get("endpoint"), sink.get("flow_role", "primary"))
+        groups.setdefault(key, []).append(path)
+    result["flows"] = []
+    for (endpoint, role), members in groups.items():
+        verdict = _c1_verdict(members)
+        result["flows"].append({
+            "endpoint_id": endpoint, "role": role, "trang_thai": verdict["trang_thai"],
+            "review_type": verdict.get("review_type"), "can_cu": verdict["can_cu"],
+            "sinks": [(p.get("sink") or {}).get("sink_id") for p in members],
+            "pending": sum(bool(p.get("thieu_bang_chung")) for p in members),
+        })
+    return result
+
+
+def _c1_verdict(paths):
     active = [p for p in paths if not p.get("resolved_by_caller")]
     confirmed = [p for p in active if p.get("xac_nhan") and not p.get("thieu_bang_chung")]
     system = [p for p in confirmed if p.get("nguon") == "he_thong"]

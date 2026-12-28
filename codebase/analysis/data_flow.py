@@ -85,7 +85,9 @@ def analyze(index, files, entries=None):
                 except RecursionError:
                     analysis.flags.add("limit")
                     break
-            signature = (dest, tuple((r["file"], r["line"], r["column_byte"], r["operation"])
+            role = graph.role(call, env, dest[1])
+            signature = (dest, role, frozenset(analysis.payload_interpolated),
+                         tuple(sorted(tuple(sorted(f)) for f, _ in analysis.payload_proofs)), tuple((r["file"], r["line"], r["column_byte"], r["operation"])
                                      for r in analysis.steps), frozenset(analysis.flags),
                          frozenset(analysis.fields), frozenset(analysis.recipient_fields))
             if signature in seen:
@@ -102,6 +104,14 @@ def analyze(index, files, entries=None):
                 analysis.flags.add("limit")
             sink["distance"] = graph.distance.get(owner(call))
             sink["entry"] = path in graph.entries
+            sink["flow_role"] = role
+            proofs = set()
+            if not truncated and "transformation" not in analysis.flags:
+                for fields, branch_steps in analysis.payload_proofs:
+                    proofs.update(fields)
+                    for row in branch_steps:
+                        if row not in analysis.steps:
+                            analysis.steps.append(row)
             steps = list(reversed(analysis.steps))
             steps.append({"file": path, "line": i + 1, "column_byte": call.start_point.column + 1,
                           "operation": "send"})
@@ -113,6 +123,11 @@ def analyze(index, files, entries=None):
                 sink["call_sites"] = via
             sink["ast"] = {"steps": steps, "fields": sorted(analysis.fields), "flags": sorted(analysis.flags)}
             sink["flow"] = "\n".join([loc["text"] for loc in steps[:-1]] + [sink["snippet"]])
+            sink["ast"]["database_fields"] = sorted(analysis.db_fields | proofs)
+            sink["ast"]["payload_interpolated"] = sorted(analysis.payload_interpolated)
+            sink["ast"]["fields"] = sorted(analysis.fields | proofs)
+            sink["ast"]["payload_fields"] = sorted(proofs)
+            sink["ast"]["payload_flags"] = sorted(analysis.gaps)
             sink["ast"]["interpolated"] = sorted(analysis.interpolated)
             sink["ast"]["request_fields"] = sorted(analysis.request_fields)
             sink["ast"]["recipient_fields"] = sorted(analysis.recipient_fields)

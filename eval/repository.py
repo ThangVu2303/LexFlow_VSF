@@ -41,13 +41,14 @@ def repo(case):
     return case["nhan"]["nguon"].split("/")[-1]
 
 
-def archive(key):
-    path = LOCAL / (key + ".zip")
+def archive(key, *, directory=None, selected=None):
+    directory = directory or LOCAL
+    path = directory / (key + ".zip")
     if not path.exists():
         return None
     with path.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
-    meta = LOCAL / (key + ".json")
+    meta = directory / (key + ".json")
     if meta.exists() and json.loads(meta.read_text(encoding="utf8"))["sha256"] != digest:
         raise ValueError(f"{key}: archive hash mismatch")
     files = {}
@@ -62,6 +63,8 @@ def archive(key):
             p = PurePosixPath(name)
             if p.is_absolute() or ".." in p.parts or "\\" in name or name in files:
                 raise ValueError("Unsafe or duplicate archive path")
+            if selected is not None and name not in selected:
+                continue
             if any(x in scanner.SKIP_DIRS for x in p.parts) or not name.endswith(scanner.EXTS):
                 continue
             if p.name in ("package-lock.json", "pnpm-lock.yaml", "yarn.lock") or p.name.startswith(".env"):
@@ -222,13 +225,17 @@ def run(args):
     report["missing_cases"] = [r["id"] for r in rows if r["id"] not in report["cases"]]
     report["complete"] = not report["missing_cases"]
     print("Verified coverage",len(report["cases"]),"/",len(rows))
-    (LOCAL / ("benchmark-"+args.analyzer+".json")).write_text(
+    output = getattr(args, "output_name", None) or ("benchmark-"+args.analyzer+".json")
+    if not re.fullmatch(r"benchmark-[a-zA-Z0-9-]+\.json", output):
+        raise ValueError("Expected a local benchmark-*.json filename")
+    (LOCAL / output).write_text(
         json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
     return int(len(report["cases"]) != len(rows) and not args.allow_partial)
 
 
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-name", help="Local benchmark-*.json file under data/corpus")
     parser.add_argument("--full",action="store_true",help="Analyze all supported files in each available snapshot")
     parser.add_argument("--build",action="store_true",help="Regenerate the anonymized case index")
     parser.add_argument("--allow-partial",action="store_true",help="Allow missing snapshots, never count them as passes")

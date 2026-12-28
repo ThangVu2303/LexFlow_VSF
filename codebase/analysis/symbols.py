@@ -147,7 +147,8 @@ class Index:
             if (s, name) in self.params:
                 i, prop = self.params[s, name]
                 return None, prop, (s, i)
-            if defs:
+            # A later reassignment in a loop does not declare a new local.
+            if any(loc.type == "variable_declarator" for loc, _, _ in defs):
                 return None, "", None
             s = scope(s)
         imported = self.imports.get((self.path(n), name))

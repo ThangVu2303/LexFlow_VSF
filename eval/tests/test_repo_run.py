@@ -53,6 +53,9 @@ class HybridRepositoryTests(unittest.TestCase):
             self.assertEqual(run_eval.main(["--score", path]), 0)
             result = json.loads((folder/"run-5.repository.json").read_text(encoding="utf8"))
             self.assertEqual(result["run_4_correct"]["pass"], 6)
+            self.assertEqual(len(result["coverage"]), 12)
+            self.assertEqual(result["metrics"]["trich_dan_dung"]["total"], 10)
+            self.assertEqual(len(result["flow_states"]), 12)
             self.assertGreaterEqual(api.call_count, 12)
             self.assertEqual(result["tokens_in"], api.call_count * 10)
             self.assertAlmostEqual(float(result["cost_usd"]), api.call_count * 0.001)
@@ -60,7 +63,7 @@ class HybridRepositoryTests(unittest.TestCase):
             self.assertEqual(json.loads(trace.splitlines()[0])["dataset"], "repository")
             self.assertNotIn('"input":', trace)
             self.assertIn('"kind": "decision"', trace)
-            self.assertEqual(json.loads(trace.splitlines()[0])["analysis_version"], 6)
+            self.assertEqual(json.loads(trace.splitlines()[0])["analysis_version"], 7)
             self.assertFalse(run_eval.grade(path)["trace_mismatch"])
 
             rows[0]["error"] = "HTTP 429"

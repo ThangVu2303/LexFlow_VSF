@@ -55,7 +55,7 @@ def prepare(items, mode):
     print(f"Đã kiểm {len(rows)} ca, {sum(len(c['code']) for c in cases)} dòng, {len(hashes)} ZIP.")
     return rows, answer, dict(dataset="repository", sha256=hashes, files=counts,
                               analyzer=analysis.mode(), provider=ai.MODEL_PROVIDER, mode="hybrid",
-                              analysis_version=6, model=ai.MODEL_NAME, verify_model=ai.verify_model(),
+                              analysis_version=7, model=ai.MODEL_NAME, verify_model=ai.verify_model(),
                               graph_depth=analysis.limit("CALL_GRAPH_DEPTH", 16, 48),
                               graph_paths=analysis.limit("CALL_GRAPH_PATHS", 8, 64),
                               flow_depth=analysis.limit("DATA_FLOW_MAX_DEPTH", 24, 48),
@@ -103,12 +103,18 @@ def record(row, events):
         for group, finding in obj.get("ket_qua", {}).items():
             clean[group] = {k: finding[k] for k in ("trang_thai", "can_cu", "nhom_nhay_cam", "review_type", "next_action")
                             if k in finding}
+        # Keep aggregate scores compatible with V6. No raw hostnames in shared outputs.
+        import re
+        if "C1" in clean:
+            clean["C1"]["flows"] = [flow for flow in obj["ket_qua"]["C1"].get("flows", [])
+                                    if re.fullmatch(r"dest_[0-9]+", str(flow.get("endpoint_id")))]
         result = {"tu_choi": obj.get("tu_choi", False), "ket_qua": clean, "che_do": "hybrid"}
         row["output"] = "```json\n" + json.dumps(result, ensure_ascii=False) + "\n```"
     else:
         row["output"] = ""
     allowed = {"kind", "name", "model", "tokens_in", "tokens_out", "cost_usd", "latency_s"}
-    diagnostics = {"sink_id", "rank", "score", "factors", "flags", "distance", "selected", "reason",
+    diagnostics = {"flow_role", "endpoint_id", "database_link", "payload_flags", "first_gap", "gap", "reused",
+                   "sink_id", "rank", "score", "factors", "flags", "distance", "selected", "reason",
                    "method", "evidence_status", "second_pass", "fragments", "request_link"}
     return [{**{k: v for k, v in e.items() if k in allowed or (e["kind"] == "decision" and k in diagnostics)}, **({"error": "failed"} if e.get("error") else {})}
             for e in events if e["kind"] != "note"]
@@ -137,17 +143,47 @@ def report(rows, path):
                                             if scores[r["id"]][k] != r[k]} for r in rows}
         else:
             print("Bỏ so sánh vì lần 4 không khớp ID, đầu vào hoặc nhãn.")
-    baseline = path.with_name("run-5.csv")
-    if baseline.exists() and baseline != path:
+    for number in (5, 6):
+        baseline = path.with_name(f"run-{number}.csv")
+        if not baseline.exists() or baseline == path:
+            continue
         old = run_eval.read_csv(str(baseline))[1]
         expected = {r["id"]: r["expected"] for r in rows}
         if (len(old) == len(rows) and {r["id"]: r["expected"] for r in old} == expected
                 and all(r["input"] == "repository:" + r["id"] for r in old)):
             previous = {r["id"]: marks(r) for r in old}
-            result["run_5_correct"] = summary(previous.values())
-            result["changes_vs_run_5"] = {
+            result[f"run_{number}_correct"] = summary(previous.values())
+            result[f"changes_vs_run_{number}"] = {
                 r["id"]: {k: [previous[r["id"]][k], r[k]] for k in metrics
                           if previous[r["id"]][k] != r[k]} for r in rows}
+    from collections import Counter
+    events = (Path(run_eval.TRACES) / (path.stem + ".jsonl")).read_text(encoding="utf8").splitlines()
+    decisions = [e for e in map(json.loads, events) if e["kind"] == "decision"]
+    result["evidence_gaps"] = dict(Counter(e["gap"] for e in decisions if e.get("gap")))
+    result["verification_methods"] = dict(Counter(e["method"] for e in decisions))
+    result["coverage"] = {}
+    for row in rows:
+        subset = [e for e in decisions if e["case"] == row["id"]]
+        result["coverage"][row["id"]] = {
+            "checked": sum(bool(e["selected"]) for e in subset),
+            "unreachable": sum(e["reason"] == "unreachable" for e in subset),
+            "budget_skips": sum(e["reason"] == "budget" for e in subset),
+            "unresolved": sum(bool(e.get("gap")) for e in subset)}
+
+    result["flow_states"] = {}
+    for row in rows:
+        c1 = (grade.extract_json(row["output"]) or {}).get("ket_qua", {}).get("C1", {})
+        result["flow_states"][row["id"]] = [
+            [f["endpoint_id"], f["role"], f["trang_thai"], f["pending"]] for f in c1.get("flows", [])]
+    result["metrics"] = {}
+    tags = grade.load_tags()
+    for row in rows:
+        values = grade.metrics(row["output"], row["expected"], tags.get(row["id"]), row["type"])
+        for key, value in values.items():
+            counts = result["metrics"].setdefault(key, {"count": 0, "total": 0})
+            if value is not None:
+                counts["count"] += value
+                counts["total"] += 1
     target = path.with_suffix(".repository.json")
     target.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
     print(json.dumps(result, ensure_ascii=False, indent=2))

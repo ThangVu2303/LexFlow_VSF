@@ -15,17 +15,23 @@ Trình chạy kiểm tra chỉ mục, SHA-256 của cả ba ZIP và đủ 47 dò
 
 Mỗi ca dùng các tệp liên quan như phần offline bên dưới, cùng pipeline Hybrid của agent. OpenRouter nhận tên cột, mô tả và những đoạn bằng chứng do pipeline chọn sau bước lọc bí mật. Tối đa 5 luồng cần model được chọn theo mức liên quan. Xác minh tĩnh không chiếm ngân sách này. Một luồng có thể cần nhiều lượt gọi model. Không gửi cả ZIP. CSV và trace giữ kết luận, mã căn cứ và thống kê thay cho prompt và mã bên thứ ba.
 
-Nếu lượt mới là lần 6, xem bằng
+Nếu lượt mới là lần 7, xem bằng
 
 ```powershell
-python run.py score eval/run-6.csv
-Get-Content eval/run-6.repository.json -Encoding utf8
+python run.py score eval/run-7.csv
+Get-Content eval/run-7.repository.json -Encoding utf8
 ```
 
-- CSV đã chấm tự động, gồm trạng thái C1–C3, từng cột *_ok và pass toàn ca. Lỗi kỹ thuật tính trượt và được đếm riêng. Trace tại `traces/run-6.jsonl` lưu cấu hình, hash và sự kiện.
+- CSV đã chấm tự động, gồm trạng thái C1–C3, từng cột *_ok và pass toàn ca. Lỗi kỹ thuật tính trượt và được đếm riêng. Trace tại `traces/run-7.jsonl` lưu cấu hình, hash và sự kiện.
 - JSON tổng hợp điểm, token, tổng thời gian xử lý từng ca (không gồm chờ giữa ca và chuẩn bị ZIP) và chi phí USD từ usage.cost. Thiếu chi phí ở bất kỳ lần gọi nào thì tổng là null.
 - run_4_correct chấm lại đúng 12 đầu vào trích đoạn khi file lần 4 khớp bộ gốc. changes ghi các điểm thay đổi dạng [cũ, mới]. So sánh này dùng kết quả lịch sử, không chạy lại lần 4.
-- Nếu có lỗi API, `python run.py eval --retry-errors eval/run-6.csv` gọi lại riêng các ca lỗi và ghi kết quả bổ sung, không sửa lượt gốc.
+- Nếu có lỗi API, `python run.py eval --retry-errors eval/run-7.csv` gọi lại riêng các ca lỗi và ghi kết quả bổ sung, không sửa lượt gốc.
+
+## Thay đổi từ lần 7
+
+Xem [phạm vi 12 ca và holdout C1](SCOPE-V7.md). Trình chạy giữ nguyên nhãn, model và ngân sách 5 đường cần xác minh. V7 truy đối số khóa động, biến trong vòng lặp và các trường SELECT đi vào nội dung gửi. Chỉ tái sử dụng xác minh trong cùng ca khi bằng chứng tương đương và kết quả đã rõ. Trace ghi first_gap, gap, flow_role và endpoint_id đã ẩn danh.
+
+JSON có changes_vs_run_6 khi CSV lần 6 khớp bộ kiểm tra, flow_states cho từng đích đã xét và coverage để kiểm tra ca vượt ngân sách. metrics có count và total cho 4 tiêu chí gốc. Riêng bao_dong_gia đếm số ca cảnh báo sai, càng ít càng tốt.
 
 ## Thay đổi từ lần 6
 

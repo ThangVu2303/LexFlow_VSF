@@ -17,6 +17,11 @@ class Slice:
         self.request_fields = set()
         self.interpolated = set()
         self.recipient_fields = set()
+        self.db_fields = set()
+        self.payload_proofs = []
+        self.payload_interpolated = set()
+        self.branch_count = 0
+        self.gaps = set()
         self.index = index
         self.steps, self.fields, self.flags = [], set(), set()
         self.depth = limit("DATA_FLOW_MAX_DEPTH", 24, 48)
@@ -24,6 +29,42 @@ class Slice:
         self.remaining = self.cap * 16
         self.visited = set()
         self.excerpts = {}
+
+    def key_literal(self, node, env, depth=0):
+        """Resolve only immutable keys or the actual argument of this invocation."""
+        if not node or depth > 8:
+            return None
+        if node.type in ("string", "number"):
+            return text(node).strip("'\"")
+        if node.type == "template_string" and all(c.type == "string_fragment" for c in node.named_children):
+            return text(node)[1:-1]
+        if node.type == "binary_expression" and text(field(node, "operator")) == "+":
+            left, right = field(node, "left"), field(node, "right")
+            if left.type == right.type == "string":
+                return self.key_literal(left, env, depth+1) + self.key_literal(right, env, depth+1)
+        if node.type != "identifier":
+            return None
+        val, prop, param = self.index.lookup(node, text(node))
+        if prop:
+            return None
+        if param and env.get(param[0]):
+            values = args(env[param[0]])
+            if param[1] < len(values):
+                return self.key_literal(values[param[1]], env, depth+1)
+        if val and val.parent and val.parent.type == "variable_declarator" and text(val.parent.parent).startswith("const "):
+            return self.key_literal(val, env, depth+1)
+        return None
+
+    def payload_branch(self, value, env):
+        # Resolve content independently of e.g. a dynamic model selector or HTTP header.
+        self.branch_count += 1
+        branch = Slice(self.index, self.graph, recipient=True)
+        branch.trace(value, env)
+        if not branch.flags:
+            self.payload_interpolated.update(branch.interpolated)
+        if not branch.flags and branch.db_fields:
+            self.payload_proofs.append((branch.db_fields, branch.steps))
+        self.gaps.update(branch.flags)
 
     def project(self, value, env, depth):
         branch = Slice(self.index, self.graph, recipient=True)
@@ -70,6 +111,14 @@ class Slice:
                 projection = prop
             if kind == "shorthand_property_identifier" and name == "to" and not self.recipient:
                 self.recipient_fields.update(self.project(n, env, depth))
+            if not val and not param:
+                from .symbols import ancestor
+                loop = ancestor(n, {"for_in_statement"} | FUNCTIONS)
+                if (loop and loop.type == "for_in_statement" and text(field(loop, "left")) == name
+                        and text(field(loop, "operator")) == "of"):
+                    self.step(loop, "iteration")
+                    self.trace(field(loop, "right"), env, depth + 1, projection)
+                    return
             if val:
                 for branch in self.index.branch_values(n, name, val):
                     self.step(branch, "branch")
@@ -96,6 +145,7 @@ class Slice:
                     inputs = args(caller)
                     if pos < len(inputs):
                         self.step(caller, "argument")
+                        self.step(fn, "parameter_definition")
                         self.step(inputs[pos], "binding")
                         self.trace(inputs[pos], {**env, fn: caller}, depth + 1, projection)
                     else:
@@ -111,15 +161,15 @@ class Slice:
             attr = field(n, "property") or field(n, "index")
             if text(n).startswith(("process.env.", "import.meta.env.")):
                 return
-            if kind == "subscript_expression" and attr.type == "identifier":
-                key_node = self.index.resolve(attr, text(attr))
-                if key_node and key_node.type == "string":
-                    attr = key_node
-            if kind == "subscript_expression" and attr.type not in ("string", "number"):
-                self.flags.add("dynamic_key")
-                return
+            key = text(attr)
+            if kind == "subscript_expression":
+                key = self.key_literal(attr, env)
+                if key is None:
+                    self.flags.add("dynamic_key")
+                    self.step(n, "unresolved_key")
+                    return
+                self.step(attr, "resolved_key")
             self.step(n, "property")
-            key = text(attr).strip("'\"")
             self.trace(base, env, depth + 1, ".".join(filter(None, (key, prop))))
             return
         if kind == "pair":
@@ -127,6 +177,8 @@ class Slice:
             key_name = text(field(n, "key")).strip("'\"")
             if key_name in ("body", "messages", "system", "content", "to", "data"):
                 self.step(n, "outbound_field")
+            if not self.recipient and key_name in ("messages", "content", "system", "prompt") and self.branch_count < 6:
+                self.payload_branch(value, env)
             if not self.recipient and key_name == "to":
                 self.recipient_fields.update(self.project(value, env, depth))
             self.trace(value, env, depth)
@@ -152,10 +204,14 @@ class Slice:
                     self.flags.add("cycle")
                     return
                 for value in self.index.returns[fn]:
+                    self.step(value, "return_value")
                     self.trace(value, {**env, fn: n}, depth + 1, prop)
                 return
             if REVIEW.search(name) or name in ("count", "reduce"):
                 self.flags.add("transformation")
+            if text(callee) in ("Object.freeze", "Object.seal") and inputs:
+                self.trace(inputs[0], env, depth+1, prop)
+                return
             if name in ("single", "maybeSingle", "eq", "neq", "order", "limit", "range", "in", "match"):
                 self.trace(field(callee, "object"), env, depth, prop)
                 return
@@ -167,6 +223,17 @@ class Slice:
                         self.request_fields.add(text(inputs[0])[1:-1])
             if name == "json" and prop and text(field(callee, "object")) in ("req", "request"):
                 self.request_fields.add(prop.split(".")[0])
+            if name == "select" and inputs and inputs[0].type == "string":
+                query = field(callee, "object")
+                if query and query.type == "call_expression" and text(field(field(query, "function"), "property")) == "from":
+                    self.step(query, "database")
+                    self.step(inputs[0], "projection")
+                    selected = {k.strip() for k in text(inputs[0])[1:-1].split(",") if re.fullmatch(r"\s*\w+\s*", k)}
+                    leaf = prop.rsplit(".", 1)[-1]
+                    if leaf in selected:
+                        self.db_fields.add(leaf)
+                    elif leaf and leaf != "data":
+                        self.flags.add("projection_unknown")
             if name in ("json", "get", "select", "findMany", "findUnique", "download", "arrayBuffer", "blob"):
                 if prop:
                     self.fields.add(prop.rsplit(".", 1)[-1])
@@ -185,8 +252,15 @@ class Slice:
                         self.trace(ret, env, depth + 1, prop)
                     return
                 self.flags.add("unknown_function")
-            if name in ("filter", "find", "findLast"):
+            if name in ("filter", "find", "findLast", "sort", "reverse", "flat", "toSorted", "at", "toLocaleString"):
                 self.trace(field(callee, "object"), env, depth, prop)
+                return
+            if name in ("split", "toUpperCase", "trimStart", "trimEnd", "substring", "replace", "replaceAll"):
+                if name in ("replace", "replaceAll"):
+                    self.flags.add("transformation")
+                self.trace(field(callee, "object"), env, depth + 1, prop)
+                for arg in inputs[1:]:
+                    self.trace(arg, env, depth + 1)
                 return
             if name not in SAFE:
                 self.flags.add("unknown_function")

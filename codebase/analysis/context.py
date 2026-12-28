@@ -39,8 +39,9 @@ def enrich(sink, files):
         sink["fragments"] = []
         seen = {(s["file"], s["line"], s["text"]) for s in sink["sources"]}
         source_rows = {(s["file"], s["line"]) for s in sink["sources"]}
-        priority = {"argument": 0, "interpolation": 1, "binding": 2, "outbound_field": 2, "property": 3,
+        priority = {"database": 0, "projection": 0, "argument": 0, "interpolation": 1, "binding": 2, "outbound_field": 2, "property": 3,
                     "template": 4, "map_callback": 5, "source": 6, "assignment": 7}
+        priority.update({"iteration": 4, "branch": 5, "resolved_key": 5})
         ordered = sorted(ast["steps"], key=lambda r: priority.get(r["operation"], 8))
         for row in ordered:
             if row["operation"] == "send" or (row["file"], row["line"]) in source_rows:
@@ -49,8 +50,9 @@ def enrich(sink, files):
             if key not in seen:
                 sink["fragments"].append(row)
                 seen.add(key)
-        if len(sink["fragments"]) > cap and enabled("CONTEXT_EXPANSION_ENABLED") and enabled("AI_SECOND_PASS_ENABLED"):
-            sink["expansion"] = sink["fragments"][cap:2 * cap]
+        if enabled("CONTEXT_EXPANSION_ENABLED") and enabled("AI_SECOND_PASS_ENABLED"):
+            # Keep the next round within this invocation. Prefer missing bindings and database reads.
+            sink["expansion"] = sink["fragments"][cap:3 * cap]
         sink["fragments"] = sink["fragments"][:cap]
         return
     sink["fragments"] = sink.get("fragments", [])[:cap]

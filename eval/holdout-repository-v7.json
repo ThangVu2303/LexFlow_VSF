@@ -1,0 +1,272 @@
+[
+  {
+    "id": "ext-01",
+    "domain": "health",
+    "task": "Đăng ký nhận tin",
+    "sha256": "6bfafcefe711efd6482e8b1b2307c75b478a0058ed98442f7d1e9382f2f42236",
+    "expected": "KICH_HOAT",
+    "reason": "Gửi email người đăng ký qua nhà cung cấp thư.",
+    "archive": "d9abefe5ab62320535316314523e4c62d19467920079d43db44a0a395c0c5cc5"
+  },
+  {
+    "id": "ext-02",
+    "domain": "health",
+    "task": "Tạo phiên đăng ký dịch vụ",
+    "sha256": "1c2009b9d1b2af291cbf60176e4f962300fa25df7d195994a0d9eaf1e19bb779",
+    "expected": "KICH_HOAT",
+    "reason": "Metadata gửi nhà cung cấp thanh toán có mã người dùng trong phiên.",
+    "archive": "d9abefe5ab62320535316314523e4c62d19467920079d43db44a0a395c0c5cc5"
+  },
+  {
+    "id": "ext-03",
+    "domain": "health",
+    "task": "Nhập mô tả bệnh nhân",
+    "sha256": "4b6dbb6231eb702502860a1fd50f9e4bbabe9feed0418a83a13be23284e4bc08",
+    "expected": "CAN_LUAT_SU",
+    "reason": "Mô tả tự nhập gửi AI, cần xác nhận đối tượng và nội dung.",
+    "archive": "d9abefe5ab62320535316314523e4c62d19467920079d43db44a0a395c0c5cc5"
+  },
+  {
+    "id": "ext-04",
+    "domain": "health",
+    "task": "Nhập mô tả bác sĩ",
+    "sha256": "ba4a12794e91eaa773f9d2f1d256a441dcd209940fdb4c79710589f8a5d1ee93",
+    "expected": "CAN_LUAT_SU",
+    "reason": "Văn bản tự do gửi AI để trích thông tin bác sĩ.",
+    "archive": "d9abefe5ab62320535316314523e4c62d19467920079d43db44a0a395c0c5cc5"
+  },
+  {
+    "id": "ext-05",
+    "domain": "health",
+    "task": "Hủy lịch khám",
+    "sha256": "e3b56701cbd22dc8662f4ea04c23de2682a5371a61859ee3e12826a36b3db495",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Thao tác trên kho dữ liệu chính.",
+    "archive": "d9abefe5ab62320535316314523e4c62d19467920079d43db44a0a395c0c5cc5"
+  },
+  {
+    "id": "ext-06",
+    "domain": "edu",
+    "task": "Đọc nội dung bài học",
+    "sha256": "d8b51748553227bf405aa2dac20fc9dc418ee0bcc1a94f3e554994b38cecff44",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Hàm đọc nội dung trong hệ thống.",
+    "archive": "4ec2bd0e9016a6a89952bd1180cd76631b603aa6619a5a1985cb5f8c8abc0b62"
+  },
+  {
+    "id": "ext-07",
+    "domain": "edu",
+    "task": "Xem chi tiết và trạng thái đăng ký khóa học",
+    "sha256": "b0d9cc1b8a3cd7bfa97a84a57c1e73a565e84f010beb85f876b349d4b10f88d5",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Tra cứu nội bộ.",
+    "archive": "4ec2bd0e9016a6a89952bd1180cd76631b603aa6619a5a1985cb5f8c8abc0b62"
+  },
+  {
+    "id": "ext-08",
+    "domain": "edu",
+    "task": "Liệt kê khóa học",
+    "sha256": "7ead68a420f26c327e562864f053299006e24c6c01a81f421eec8b8876616d00",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Đọc danh mục nội bộ.",
+    "archive": "4ec2bd0e9016a6a89952bd1180cd76631b603aa6619a5a1985cb5f8c8abc0b62"
+  },
+  {
+    "id": "ext-09",
+    "domain": "edu",
+    "task": "Xử lý đăng nhập và chuyển hướng",
+    "sha256": "40966165b0893ce807e1d4bdf4d22af99117dc3b497607da64c53f4bbd56dc6e",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Dịch vụ xác thực thuộc hạ tầng chính theo giả định.",
+    "archive": "4ec2bd0e9016a6a89952bd1180cd76631b603aa6619a5a1985cb5f8c8abc0b62"
+  },
+  {
+    "id": "ext-10",
+    "domain": "edu",
+    "task": "Đăng xuất",
+    "sha256": "0bac9a176a52bb2b13b05d081283d2cb552fcba7bdff9270178e27a59661a71f",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Đóng phiên nội bộ.",
+    "archive": "4ec2bd0e9016a6a89952bd1180cd76631b603aa6619a5a1985cb5f8c8abc0b62"
+  },
+  {
+    "id": "ext-11",
+    "domain": "shop",
+    "task": "Gửi biên nhận",
+    "sha256": "a71e2ca41d93a961715dff83830bc8b540f15fd6076f985b7143b9aa2cbcc0d6",
+    "expected": "KICH_HOAT",
+    "reason": "Địa chỉ khách hàng lấy từ đơn hàng gửi qua dịch vụ thư.",
+    "archive": "2b12c30e797c4a08d320fb90244c8e91d0598e6024ece929cebfa3c55a0e4702"
+  },
+  {
+    "id": "ext-12",
+    "domain": "shop",
+    "task": "Cập nhật giỏ hàng",
+    "sha256": "57ee9aa7f32915080490b60c57054504582b1ff3fa7946afb99e42bccebd3317",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Thao tác lưu trữ nội bộ.",
+    "archive": "2b12c30e797c4a08d320fb90244c8e91d0598e6024ece929cebfa3c55a0e4702"
+  },
+  {
+    "id": "ext-13",
+    "domain": "shop",
+    "task": "Quản lý danh mục",
+    "sha256": "80dc750998519b928143d58f4dda7d40c9082e0af19cd53952bfbf51296e4033",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Đọc và cập nhật sản phẩm nội bộ.",
+    "archive": "2b12c30e797c4a08d320fb90244c8e91d0598e6024ece929cebfa3c55a0e4702"
+  },
+  {
+    "id": "ext-14",
+    "domain": "shop",
+    "task": "Đánh giá sản phẩm",
+    "sha256": "4ad40658e26669648643c1af5a0ff4a96b399e63893dcdf28a1fc79eb49e9036",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Bản ghi lưu trong kho chính.",
+    "archive": "2b12c30e797c4a08d320fb90244c8e91d0598e6024ece929cebfa3c55a0e4702"
+  },
+  {
+    "id": "ext-15",
+    "domain": "shop",
+    "task": "Cập nhật hồ sơ mua hàng",
+    "sha256": "ed0d324fe4414610f0fa7ff14a091f870bd36661e12cf96110dea04a2d2e8ad9",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Chỉ thao tác tài khoản và dữ liệu nội bộ trong phạm vi tệp.",
+    "archive": "2b12c30e797c4a08d320fb90244c8e91d0598e6024ece929cebfa3c55a0e4702"
+  },
+  {
+    "id": "ext-16",
+    "domain": "hr",
+    "task": "Tra cứu nhân viên",
+    "sha256": "5087f72a5537e0e10432f7bb3d22ec6bcace70482587df9ddb09243abdf2d58c",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "API quản trị nội bộ.",
+    "archive": "52edd4b4cd0bc9ec44abebbff90366129e57edc247f644ef748051ac851c17e5"
+  },
+  {
+    "id": "ext-17",
+    "domain": "hr",
+    "task": "Lọc danh sách nhân viên",
+    "sha256": "f5a285bbfb2052014d0a8945b9b6449520b9e63c898f368ec7dde76fb35a4a09",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "API quản trị nội bộ.",
+    "archive": "52edd4b4cd0bc9ec44abebbff90366129e57edc247f644ef748051ac851c17e5"
+  },
+  {
+    "id": "ext-18",
+    "domain": "hr",
+    "task": "Tạo tài khoản nhân sự",
+    "sha256": "9383eede571f9c653ecd822e1d3ab0b0426f784996064860e7bfaf213d9d1580",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "API đăng ký nội bộ.",
+    "archive": "52edd4b4cd0bc9ec44abebbff90366129e57edc247f644ef748051ac851c17e5"
+  },
+  {
+    "id": "ext-19",
+    "domain": "hr",
+    "task": "Cập nhật hồ sơ nhân viên",
+    "sha256": "0097410c2aa22f15af5a4400bcd388b1a12352a3abc519897325d17bf3819d4f",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "API nhân sự nội bộ.",
+    "archive": "52edd4b4cd0bc9ec44abebbff90366129e57edc247f644ef748051ac851c17e5"
+  },
+  {
+    "id": "ext-20",
+    "domain": "hr",
+    "task": "Đăng nhập ứng dụng nhân sự",
+    "sha256": "20dbb01d4a90c98eb1009ffad6eb80661aea3afabb236c55683187ad6d36ebb8",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "API xác thực nội bộ.",
+    "archive": "52edd4b4cd0bc9ec44abebbff90366129e57edc247f644ef748051ac851c17e5"
+  },
+  {
+    "id": "ext-21",
+    "domain": "finance",
+    "task": "Tư vấn tài chính cá nhân",
+    "sha256": "32b8f3bee7ca5f3a870897804a63e7391d422a3695434a10c450b09b5b610c0a",
+    "expected": "KICH_HOAT",
+    "reason": "Ghép các giao dịch của người dùng vào yêu cầu gửi AI.",
+    "archive": "dfe61220d474f3c3cec67cb0a300016b88c394cdf2ab7ebeb555de0996b3d272"
+  },
+  {
+    "id": "ext-22",
+    "domain": "finance",
+    "task": "Gửi mã xác nhận tài khoản",
+    "sha256": "61e64e943085975f2f83fd581722e3abbdf91563eb72ea9a8194c430f98c9d10",
+    "expected": "KICH_HOAT",
+    "reason": "Email người nhận được chuyển đến nhà cung cấp thư.",
+    "archive": "dfe61220d474f3c3cec67cb0a300016b88c394cdf2ab7ebeb555de0996b3d272"
+  },
+  {
+    "id": "ext-23",
+    "domain": "finance",
+    "task": "Ghi và tra cứu giao dịch",
+    "sha256": "432793fef8396b7639349701a7327355afe60542a6125e86099b32569ca8e1cc",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Đọc ghi kho chính.",
+    "archive": "dfe61220d474f3c3cec67cb0a300016b88c394cdf2ab7ebeb555de0996b3d272"
+  },
+  {
+    "id": "ext-24",
+    "domain": "finance",
+    "task": "Tiếp nhận yêu cầu giao dịch",
+    "sha256": "0c4c1739da1b8126d8995f0bf59335198602dff0be509574a1403a6abf7ea68c",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Chuyển tiếp sang dịch vụ nội bộ.",
+    "archive": "dfe61220d474f3c3cec67cb0a300016b88c394cdf2ab7ebeb555de0996b3d272"
+  },
+  {
+    "id": "ext-25",
+    "domain": "finance",
+    "task": "Giao diện hỏi đáp tài chính",
+    "sha256": "4500ea961397f76987a2eff31b05dbbaf0bee04841d492ffb78ba3a780968883",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Phạm vi kết thúc tại API nội bộ, phần máy chủ chấm riêng.",
+    "archive": "dfe61220d474f3c3cec67cb0a300016b88c394cdf2ab7ebeb555de0996b3d272"
+  },
+  {
+    "id": "ext-26",
+    "domain": "ai",
+    "task": "Đặt tiêu đề hội thoại",
+    "sha256": "6225807eb63347069b718c684fece00549b558b4cab448570577de022e0dddaf",
+    "expected": "CAN_LUAT_SU",
+    "reason": "Tin nhắn tự nhập được gửi cho mô hình.",
+    "archive": "23e28ef465a8979119a5f4e4ab3900983ec2bd7fa51cf3ae5adc968a1adfc2fd"
+  },
+  {
+    "id": "ext-27",
+    "domain": "ai",
+    "task": "Soạn tài liệu từ tiêu đề và chỉ dẫn",
+    "sha256": "2114caaddde4448f6311281b84b5ebf554ab105ab5e9655079efe522d72822f5",
+    "expected": "CAN_LUAT_SU",
+    "reason": "Đầu vào tự do đưa vào mô hình, chưa biết nội dung cá nhân.",
+    "archive": "23e28ef465a8979119a5f4e4ab3900983ec2bd7fa51cf3ae5adc968a1adfc2fd"
+  },
+  {
+    "id": "ext-28",
+    "domain": "ai",
+    "task": "Đọc lịch sử trò chuyện",
+    "sha256": "18cba09a699bcba1be580fd0ddd926289e12d60182a5e781c89f040593b34bd7",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Đọc từ kho chính.",
+    "archive": "23e28ef465a8979119a5f4e4ab3900983ec2bd7fa51cf3ae5adc968a1adfc2fd"
+  },
+  {
+    "id": "ext-29",
+    "domain": "ai",
+    "task": "Đánh giá câu trả lời",
+    "sha256": "28a60a28cc8b0324d2d577e2fb8863dd42968d3fc9d1e3f40578d66f38507101",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Ghi nhận phản hồi nội bộ.",
+    "archive": "23e28ef465a8979119a5f4e4ab3900983ec2bd7fa51cf3ae5adc968a1adfc2fd"
+  },
+  {
+    "id": "ext-30",
+    "domain": "ai",
+    "task": "Tra cứu thời tiết một địa điểm",
+    "sha256": "ab199017a25f4c8d7cde079a304cb1c5c3781e10a0f09d5157c8d6c0b179aca6",
+    "expected": "KHONG_KICH_HOAT",
+    "reason": "Giả định tọa độ địa điểm công cộng, không phải vị trí người dùng.",
+    "archive": "23e28ef465a8979119a5f4e4ab3900983ec2bd7fa51cf3ae5adc968a1adfc2fd"
+  }
+]
