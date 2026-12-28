@@ -191,6 +191,7 @@ def preview(ctx: dict, mode: str) -> dict:
     cols = ["%s.%s (tên cột)" % (c["table"], c["column"]) for c in ctx["columns"]]
     snippets = [{"file": s["file"], "tu_dong": s["tu_dong"], "den_dong": s["den_dong"],
                  "dong_lien_quan": s.get("dong_lien_quan") or [], "qua_ham": s.get("qua_ham"),
+                 "bo_sung_neu_thieu": s.get("expansion", []),
                  "text": verify.evidence_text(s)} for s in ctx["sinks"][:MAX_STEPS]]
     return {
         "model_phan_loai": {"model": ai.MODEL_NAME or None,
@@ -270,11 +271,12 @@ def scan(body: dict) -> dict:
             files = files_from_zip(raw)
         if not files:
             raise bad("Không thấy file mã nguồn nào đọc được (.ts, .tsx, .js, .sql…).")
-        case = scanner.case_from_files(files, name)
-        columns = scanner.repo_columns(files)
+        ctx = tools.repo_context(files, name)
+        case = ctx["case"]
         nguon = {"loai": src, "ten": name}
     case.update(biz)
-    ctx = tools._context(case, files, columns, fragments=src == "case")   # cùng hàm scan_repo / scan_case dùng
+    if src == "case":
+        ctx = tools._context(case, files, columns, fragments=True)
     sid = _new_session({"ctx": ctx, "mode": mode, "nguon": nguon, "buoc": "da_quet"})
     warn = []
     if mode != "rule" and len(ctx["sinks"]) > MAX_STEPS:
@@ -305,8 +307,8 @@ def _sent(mode, ctx, paths):
     if ctx["columns"] and mo_ta:
         sent.append("mô tả app (đã lọc secret)")
     sent += ["%s.%s (tên cột)" % (c["table"], c["column"]) for c in ctx["columns"]]
-    sent += [verify.sent_locations(p["sink"])
-             for p in paths if "tu_dong" in p["sink"]]
+    sent += [verify.sent_locations(p["sink"], p.get("second_pass"))
+             for p in paths if "tu_dong" in p["sink"] and p.get("_asked", True)]
     return sent
 
 

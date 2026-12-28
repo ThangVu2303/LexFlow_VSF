@@ -1,0 +1,13 @@
+id,repo,anchors,entry_files,expected
+dt-r01-001,repo-01,3,app/[locale]/(app)/checkups/actions.js,C1=KHONG_KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=suc_khoe;can_cu=Luat91 D9.3|ND356 D6
+dt-r02-001,repo-02,4,app/api/cron/cham-cuoc-goi/route.ts|lib/cham-chat-sale.mjs|lib/cuoc-goi-chep.ts,C1=KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=Luat91 D20.1|Luat91 D20.2|Luat91 D9.3|ND356 D6
+dt-r02-002,repo-02,6,app/api/blog-lead/route.ts|lib/blog-nurture.ts|lib/du-lieu-ca-nhan.ts|lib/resend.ts,C1=KICH_HOAT;C2=KHONG_KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=Luat91 D20.1|Luat91 D20.2
+dt-r02-003,repo-02,3,app/cham-cong/actions.ts|app/cham-cong/page.tsx,C1=KHONG_KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=vi_tri_dinh_vi;can_cu=Luat91 D9.3|ND356 D6
+dt-r02-004,repo-02,4,app/api/ai-chat/route.ts|components/ai-assistant.tsx,C1=KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=Luat91 D20.1|Luat91 D20.2|Luat91 D9.3|ND356 D6
+dt-r03-001,repo-03,3,app/[locale]/(dashboard)/student/actions.ts|supabase/migrations/0031_school_networks_checkin.sql,C1=KHONG_KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=Luat91 D9.3|ND356 D6
+dt-r03-002,repo-03,3,supabase/functions/invite-parent/index.ts,C1=KHONG_KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=Luat91 D9.3|ND356 D6
+dt-r01-002,repo-01,3,app/[locale]/(app)/checkups/[id]/imaging/actions.js|supabase/migrations/billing.sql,C1=KHONG_KICH_HOAT;C2=KICH_HOAT;C3=MAT_MIEN_TRU;nhom=suc_khoe;can_cu=Luat91 D9.3|ND356 D6|ND356 D4d|Luat91 D38.3|ND356 D41.2
+dt-r02-005,repo-02,2,lib/seo.ts,C1=KHONG_KICH_HOAT;C2=KHONG_KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=
+dt-r02-006,repo-02,6,app/api/cron/xu-ly-don-chat/route.ts,C1=KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=Luat91 D20.1|Luat91 D20.2|Luat91 D9.3|ND356 D6
+dt-r02-007,repo-02,4,app/api/cron/dong-bo-quang-cao/route.ts,C1=KHONG_KICH_HOAT;C2=KHONG_KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=
+dt-r02-008,repo-02,6,lib/tro-ly/giao-viec.ts|lib/tro-ly/goi-ai.ts,C1=KICH_HOAT;C2=KICH_HOAT;C3=CAN_NGUOI_XAC_NHAN;nhom=;can_cu=Luat91 D20.1|Luat91 D20.2|Luat91 D9.3|ND356 D6

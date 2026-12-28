@@ -50,7 +50,9 @@ TRY_DEFAULT = 3
 NOT_A_RUN = {"run-fake.csv", "run-try.csv", "run-mock.csv", "run-error.csv", "run-stopped.csv"}
 DOC = "docs/connect-model.md"
 
-USAGE = """Cách dùng (thường gọi qua run.py):
+USAGE = """
+  python run.py eval --repository [--try N] [--wait 4]   Hybrid trên 12 ca mã nguồn
+Cách dùng (thường gọi qua run.py):
   python run.py check                   kiểm eval/benchmark.csv + eval/metric_spec.yaml
   python run.py eval --fake             chạy thử bộ chạy, KHÔNG gọi agent → eval/run-fake.csv
   python run.py eval --try [N]          gọi bản chạy thử cho N câu đầu (mặc định 3) → eval/run-try.csv
@@ -480,9 +482,56 @@ def fake_case(text):
             "tokens_in": 0, "tokens_out": 0, "latency_s": 0.0, "error": ""}, []
 
 
-def run(mode="real", wait=0.0, try_n=TRY_DEFAULT):
+def retry_errors(source, wait=0.0):
+    """Only re-run failed inputs from the known dev benchmark, with a fresh supplemental trace."""
+    _, original, _ = read_csv(source)
+    errors = [row for row in original if row.get("error")]
+    if not errors:
+        print("Không có ca lỗi cần chạy lại.")
+        return 0
+    repository = all(row["input"].startswith("repository:") for row in original)
+    source_items = load_items()
+    metadata = {}
+    if repository:
+        import repo_run
+        source_items, repo_answer, metadata = repo_run.prepare(source_items, "real")
+        trace = os.path.join(TRACES, os.path.splitext(os.path.basename(source))[0] + ".jsonl")
+        with open(trace, encoding="utf8") as f:
+            header = json.loads(f.readline())
+        if any(header.get(k) != v for k, v in metadata.items()):
+            sys.exit("Cấu hình hoặc mã nguồn khác lượt gốc. Không chạy lại.")
+    items = {r["id"]: r for r in source_items}
+    if any(row["id"] not in items or row["input"] != items[row["id"]]["input"] for row in errors):
+        sys.exit("Ca lỗi không khớp bộ benchmark hiện tại.")
+    answer, tracing = load_answer()
+    if repository:
+        answer = repo_answer
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    name = "retry-" + os.path.splitext(os.path.basename(source))[0] + "-" + stamp
+    rows, cases = [], []
+    for index, old in enumerate(errors):
+        if index and wait:
+            time.sleep(wait)
+        key = old["id"]
+        run_row, events = call_case(answer, tracing, key, items[key]["input"])
+        row = dict(items[key], **run_row, run_id=name, **{"pass": "", "ghi_chu": ""})
+        if repository:
+            events = repo_run.record(row, events)
+        rows.append(row)
+        cases.append((key, list(events) + [{"kind": "final", "output": run_row["output"], "error": run_row["error"]}]))
+    path = os.path.join(ROOT, "eval", name + ".csv")
+    write_csv(path, OUT_COLS + (repo_run.EXTRA if repository else []), rows)
+    write_trace(name, name, cases, {"kind": "retry", "original": original[0]["run_id"], **metadata})
+    print("Kết quả bổ sung riêng", rel(path))
+    return int(any(r["error"] for r in rows))
+
+
+def run(mode="real", wait=0.0, try_n=TRY_DEFAULT, repository=False):
     """mode: "fake" (không gọi agent) · "try" (vài câu đầu) · "real" (lượt thật)."""
     items = load_items()
+    if repository:
+        import repo_run
+        items, repo_answer, metadata = repo_run.prepare(items, mode)
     if mode == "try":
         items = items[:try_n]
     if mode != "fake" and sample_ids(items):
@@ -496,7 +545,10 @@ def run(mode="real", wait=0.0, try_n=TRY_DEFAULT):
     answer = tracing = None
     if mode != "fake":
         answer, tracing = load_answer()
+        if repository:
+            answer = repo_answer
     n = next_numbered(os.path.join(ROOT, "eval"), "run", ".csv")
+    n = max(n, next_numbered(TRACES, "run", ".jsonl"))
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     name = {"fake": "run-fake", "try": "run-try"}.get(mode, "run-%d" % n)
     run_id = "%s@%s" % (name, stamp)  # đổi theo tên file thật khi lưu (save)
@@ -530,6 +582,8 @@ def run(mode="real", wait=0.0, try_n=TRY_DEFAULT):
                     "pass": "", "ghi_chu": ""})
         if not row["error"] and not row["output"].strip():
             row["ghi_chu"] = "output rỗng"
+        if repository and mode != "fake":
+            events = repo_run.record(row, events)
         rows.append(row)
         if mode != "fake":  # kết quả cuối đưa cho người dùng — để đối chiếu cột output với trace
             events = list(events) + [{"kind": "final", "output": row["output"], "error": row["error"]}]
@@ -551,10 +605,12 @@ def run(mode="real", wait=0.0, try_n=TRY_DEFAULT):
         for r in rows:
             r["run_id"] = rid
         path = os.path.join(eval_dir, fname + ".csv")
-        write_csv(path, OUT_COLS, rows)
+        write_csv(path, OUT_COLS + (repo_run.EXTRA if repository else []), rows)
         # đầu trace: danh sách id của bộ câu thử LÚC CHẠY → `score` kiểm lượt đủ bộ theo đúng bộ này,
         # nên thêm câu thử về sau (được phép) không làm lượt cũ hết chấm được
         header = {"kind": "bench", "ids": ids} if mode == "real" else None
+        if repository:
+            header = {"kind": "bench", "ids": ids, **metadata}
         trace_path = write_trace(fname, rid, cases, header) if mode != "fake" else None
         return path, trace_path
 
@@ -573,7 +629,7 @@ def run(mode="real", wait=0.0, try_n=TRY_DEFAULT):
             print("⚠️ Bản chạy thử chưa gọi model thật (model fake, không gọi model, hoặc token = 0).")
             print("   Đang ở chế độ giả? Điền MODEL_PROVIDER trong .env và viết phần gọi model trong codebase/ai.py (%s)." % DOC)
             return 1
-        print("Nối model được: có token > 0. Bước tiếp: python run.py eval")
+        print("Nối model được: có token > 0. Bước tiếp: python run.py eval" + (" --repository" if repository else ""))
         if n_err:
             print("Lưu ý: %d câu lỗi — xem cột error." % n_err)
         return 0
@@ -607,6 +663,9 @@ def run(mode="real", wait=0.0, try_n=TRY_DEFAULT):
     if ok:
         print("Trung bình mỗi câu: gọi model %.1f lần · công cụ %.1f lần · token vào %.0f · ra %.0f"
               % tuple(sum(r[k] for r in ok) / len(ok) for k in ("model_calls", "tool_calls", "tokens_in", "tokens_out")))
+    if repository:
+        repo_run.report(rows, path)
+        return int(bool(n_err))
     print("Tiếp theo: mở %s, điền cột pass (1/0) theo pass_criterion và eval/metric_spec.yaml, rồi chạy:" % rel(path))
     print("  python run.py score %s" % rel(path))
     return 0
@@ -737,6 +796,10 @@ def score(path):
         return 1
     print("Run ID: %s · model: %s" % (res["run_id"] or "—", ", ".join(res["models"]) or "—"))
     print("Tổng: %d/%d đạt (%.0f%%)" % (res["passed"], res["total"], 100.0 * res["passed"] / res["total"]))
+    fields, rows, _ = read_csv(path)
+    if all(g + "_ok" in fields for g in ("C1", "C2", "C3")):
+        for group in ("C1", "C2", "C3"):
+            print(f"{group}: {sum(r[group + '_ok'] == '1' for r in rows)}/{len(rows)}")
     print("Theo type (đạt / số câu):")
     for t in TYPES + sorted(set(res["by_type"]) - set(TYPES)):
         if t in res["by_type"]:
@@ -790,10 +853,17 @@ def main(args):
         if len(args) != 2:
             return usage_error("score cần đúng một file. Ví dụ: python run.py score eval/run-1.csv")
         return score(args[1])
+    if args[:1] == ["--retry-errors"]:
+        if len(args) != 2:
+            return usage_error("python run.py eval --retry-errors eval/run-4.csv")
+        return retry_errors(args[1], wait=4)
+    repository = "--repository" in args
     mode, wait, try_n, i = "real", 0.0, TRY_DEFAULT, 0
     while i < len(args):
         a = args[i]
-        if a == "--fake":
+        if a == "--repository":
+            pass
+        elif a == "--fake":
             if "--try" in args:
                 return usage_error("Không dùng --fake cùng --try.")
             mode = "fake"
@@ -818,7 +888,7 @@ def main(args):
         else:
             return usage_error("Không hiểu tham số: %s" % a)
         i += 1
-    return run(mode=mode, wait=wait, try_n=try_n)
+    return run(mode=mode, wait=wait, try_n=try_n, repository=repository)
 
 
 if __name__ == "__main__":

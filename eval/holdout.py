@@ -58,7 +58,7 @@ def main():
     import ai
     if args.mode == "hybrid" and (ai.MODEL_PROVIDER == "fake" or not ai.API_KEY or not ai.MODEL_NAME):
         parser.error("Cần cấu hình nhà cung cấp, model và API key thật.")
-    files = sorted((HERE.parent / "codebase").glob("*.py"))
+    files = sorted((HERE.parent / "codebase").rglob("*.py"))
     version = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in files)).hexdigest()
     summary = {"mode": args.mode, "total": len(items), "code_sha256": version}
     if args.mode == "hybrid":

@@ -25,7 +25,9 @@ _case = {"id": None, "events": None, "t0": 0.0}
 
 
 def _short(value):
+    from scanner import redact
     text = value if isinstance(value, str) else repr(value)
+    text = redact(text[:PREVIEW + 500])
     return text if len(text) <= PREVIEW else text[:PREVIEW] + "…"
 
 
@@ -55,6 +57,11 @@ def end():
         "errors": [e.get("error") for e in events if e.get("error")],
     }
     return summary, events
+
+
+def decision(**metrics):
+    """Structured diagnostics without paths, snippets, prompts or field names."""
+    _record({"kind": "decision", **metrics})
 
 
 def note(text):
@@ -95,6 +102,8 @@ def model_call(fn):
             "input": _short(args if not kwargs else (args, kwargs)),
             "output": _short(res_d.get("text", "")),
         }
+        if "cost_usd" in res_d:
+            event["cost_usd"] = res_d["cost_usd"]
         if problems:
             event["error"] = "; ".join(problems)
         _record(event)

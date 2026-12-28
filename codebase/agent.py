@@ -75,7 +75,7 @@ def _sent_list(mode, ctx, paths):
     for p in paths:
         s = p["sink"]
         if "tu_dong" in s and p.get("_asked", True):
-            sent.append(verify.sent_locations(s))
+            sent.append(verify.sent_locations(s, p.get("second_pass")))
     return sent
 
 
@@ -85,15 +85,13 @@ def _pipeline(ctx, mode):
     personal = legal.sensitive_groups() | {"pii_co_ban"}
     pii = [l for l in labels if l["nhom"] in personal and l["do_tin_cay"] >= 0.5]
     sinks = ctx["sinks"]
-    capped = mode != "rule" and len(sinks) > MAX_STEPS  # giới hạn chỉ cho bước gọi model
-    if capped:
-        note("dừng: chỉ gửi model kiểm %d/%d sink đầu (MAX_STEPS)" % (MAX_STEPS, len(sinks)))
     paths = verify_paths(sinks, pii, mode)
+    capped = len(paths) < len(sinks)
     findings = apply_rules(case, labels, paths, ctx["consent"])
     sent = _sent_list(mode, ctx, paths)
     msg = ""
     if capped:
-        msg = "Lưu ý: repo có %d lời gọi ra ngoài, mới kiểm %d lời gọi đầu." % (len(sinks), MAX_STEPS)
+        msg = "Lưu ý: repo có %d lời gọi ra ngoài, đã kiểm %d theo mức liên quan." % (len(sinks), len(paths))
     if case.get("loai_hinh") in (None, "khong_ro") or case.get("so_chu_the_luy_ke") is None:
         msg += (" " if msg else "") + ("Chưa biết loại hình doanh nghiệp / số chủ thể lũy kế: hãy xác nhận để chốt C3.")
     _LAST.clear()

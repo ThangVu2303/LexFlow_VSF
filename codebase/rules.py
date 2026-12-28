@@ -131,30 +131,39 @@ def _sink_evidence(paths):
         ev.append({"file": s.get("file"), "line": s.get("line"), "snippet": s.get("dong") or s.get("endpoint"),
                    "dich": s.get("endpoint"), "qua_ham": s.get("via", []),
                    "dich_tu_mo_ta": s.get("dich_tu_mo_ta", False),
+                   "suy_luan_ngu_canh": p.get("context_inferred", False),
+                   "evidence_status": p.get("evidence_status"), "data_flow": s.get("ast", {}).get("steps", []),
                    "doan_ma": p.get("trich_dan", []), "thieu_bang_chung": p.get("thieu_bang_chung"),
                    "trich_dan": p.get("bang_chung", ""), "truong_ca_nhan": p.get("truong_ca_nhan", [])})
     return ev
 
 
 def evaluate_c1(paths):
-    confirmed = [p for p in paths if p.get("xac_nhan") and not p.get("resolved_by_caller")]
+    active = [p for p in paths if not p.get("resolved_by_caller")]
+    confirmed = [p for p in active if p.get("xac_nhan") and not p.get("thieu_bang_chung")]
     system = [p for p in confirmed if p.get("nguon") == "he_thong"]
     if system:
         caveat = (" Đích dịch vụ được nêu trong mô tả, cần đối chiếu mã gọi API đầy đủ."
                   if all(p.get("sink", {}).get("dich_tu_mo_ta") for p in system) else "")
+        if any(p.get("context_inferred") for p in system):
+            caveat += " Loại nội dung tệp dựa trên mô tả và tham số định dạng. Cần kiểm tra liên kết hàm trong mã đầy đủ."
         return _finding("KICH_HOAT", C1_KICH_HOAT,
                         "App tự gửi dữ liệu cá nhân sang dịch vụ ngoài lãnh thổ Việt Nam: nghĩa vụ lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới đã phát sinh." + caveat,
                         _sink_evidence(system), han_chot=HAN_CHOT_C1, muc_phat=_penalty("C1"))
-    other = [p for p in confirmed if p.get("nguon") in ("nguoi_dung_tu_nhap", "khong_ro")]
-    gaps = list(dict.fromkeys(p["thieu_bang_chung"] for p in other if p.get("thieu_bang_chung")))
-    if gaps:
-        return _finding("CAN_LUAT_SU", C1_CAN_LUAT_SU,
-                        "Chưa đủ bằng chứng để kết luận. " + " ".join(gaps),
-                        _sink_evidence(other), thieu_bang_chung=True)
+    unresolved = [p for p in active if p.get("thieu_bang_chung") or
+                  (p.get("xac_nhan") and p.get("nguon") not in ("he_thong", "nguoi_dung_tu_nhap"))]
+    other = [p for p in confirmed if p.get("nguon") == "nguoi_dung_tu_nhap"]
+    if unresolved:
+        gaps = list(dict.fromkeys(str(p.get("thieu_bang_chung") or "Chưa xác định được nguồn dữ liệu.")
+                                  for p in unresolved))
+        return _finding("CAN_LUAT_SU", [],
+                        "Cần bổ sung mã nguồn trước khi đánh giá pháp lý. " + " ".join(gaps),
+                        _sink_evidence(unresolved), thieu_bang_chung=True, review_type="technical",
+                        next_action="collect_evidence")
     if other:
         return _finding("CAN_LUAT_SU", C1_CAN_LUAT_SU,
                         "Dữ liệu gửi ra ngoài là chữ người dùng tự nhập hoặc chưa xác định được nguồn; có thể thuộc trường hợp không phải đánh giá tác động — cần luật sư xem.",
-                        _sink_evidence(other))
+                        _sink_evidence(other), review_type="legal", next_action="legal_review")
     return _finding("KHONG_KICH_HOAT", [], "Không thấy đường đi mang dữ liệu cá nhân ra dịch vụ nước ngoài.",
                     _sink_evidence([p for p in paths if not p.get("xac_nhan")]))
 

@@ -12,6 +12,7 @@ import json
 import os
 import re
 
+from analysis import limit
 from legal import normalize
 
 # ---------------------------------------------------------------- lọc secret
@@ -148,6 +149,23 @@ _SKIP_HTTP_HOSTS = ("supabase.co", "supabase.in")  # kho dữ liệu chính củ
 # API gửi email gọi thẳng bằng fetch/axios: cùng loại với SDK email (kind "email") để áp quy tắc người nhận email.
 _EMAIL_HOSTS = ("api.resend.com", "api.sendgrid.com", "api.mailgun.net", "api.eu.mailgun.net", "api.postmarkapp.com",
                 "api.brevo.com", "api.sendinblue.com", "mandrillapp.com", "api.mailjet.com", "api.sparkpost.com")
+
+def http_endpoint(url):
+    """Classify a resolved HTTP origin only. Never infer a dynamic hostname."""
+    from urllib.parse import urlsplit
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname
+    except ValueError:
+        return None
+    if (parsed.scheme not in ("http", "https") or not host
+            or not re.fullmatch(r"[a-z0-9.-]+", host) or "$" in parsed.netloc
+            or host.endswith(_NOT_FOREIGN + _SKIP_HTTP_HOSTS)):
+        return None
+    kind = ("email" if host in _EMAIL_HOSTS else
+            "ai_nuoc_ngoai" if _AI_URL.search(host) else "http_ngoai")
+    return kind, host
+
 
 CONTEXT = 5
 _STRING_LIT = re.compile(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)""")
@@ -320,6 +338,40 @@ def _flow_lines(lines, start, end):
     return redact("\n".join(lines[i] for i in relevant))
 
 
+def request_properties(code, route):
+    """Return direct property reads in the request body, never headers or surrounding code."""
+    from analysis.parser import parse, walk, args, field, text
+    tree = parse("request.ts", code)
+    if not tree or tree.root_node.has_error:
+        return {}
+    for call in walk(tree.root_node):
+        if call.type != "call_expression":
+            continue
+        inputs = args(call)
+        if len(inputs) < 2 or text(inputs[0])[1:-1].split("?")[0] != route:
+            continue
+        body = inputs[1]
+        if text(field(call, "function")) == "fetch":
+            body = next((field(pair, "value") for pair in body.named_children
+                         if text(field(pair, "key")).strip("'\"") == "body"), None)
+        if body and text(field(body, "function")) == "JSON.stringify":
+            values = args(body)
+            body = values[0] if len(values) == 1 else None
+        if not body or body.type != "object":
+            continue
+        properties = {}
+        for pair in body.named_children:
+            if pair.type != "pair":
+                return {}
+            key = text(field(pair, "key")).strip("'\"")
+            value = field(pair, "value")
+            if key in properties:
+                return {}
+            properties[key] = text(field(value, "property")) if value.type == "member_expression" else ""
+        return properties
+    return {}
+
+
 def link_requests(files, sinks):
     """Match literal frontend requests to Next.js handlers and fields used by the outgoing call."""
     routes = {}
@@ -341,17 +393,20 @@ def link_requests(files, sinks):
             payload = _flow_lines(lines, i, end)
             for s in routes[m[1]]:
                 flow = s.get("flow", "")
-                if not re.search(r"\b(?:req|request)\.(?:json\(|body)", flow):
+                request_fields = set(s.get("ast", {}).get("request_fields", []))
+                if not request_fields and not re.search(r"\b(?:req|request)\.(?:json\(|body)", flow):
                     continue
                 keys = set(re.findall(r"""(?:[{,]\s*)['"]?(\w+)['"]?\s*:""", payload))
                 # A destructured but unused field is not evidence of onward transfer.
                 used = re.sub(r"\b(?:const|let|var)\s*\{[^}]*\}\s*=", "", flow)
-                fields = sorted((keys - {"body", "headers", "method"}) & _idents(used))
+                fields = sorted((keys - {"body", "headers", "method"}) & (request_fields or _idents(used)))
                 if not fields:
                     continue
                 links = s.setdefault("requests", [])
                 if len(links) < 3:
+                    properties = request_properties("\n".join(lines[i:end+1]), m[1])
                     links.append({"file": redact(path), "line": i + 1, "fields": fields,
+                                  "properties": {k: properties[k] for k in fields if properties.get(k)},
                                   "text": payload[:1500]})
 
 
@@ -405,11 +460,13 @@ def _wrapper_calls(files, sink):
     return out
 
 
-def find_sinks(files: dict) -> list:
+def find_sinks(files: dict, *, skip_paths=()) -> list:
     """Tìm lời gọi mạng ra ngoài → [{"file", "line", "kind", "endpoint", "snippet", "tu_dong", "den_dong"}].
     kind ∈ ai_nuoc_ngoai · http_ngoai · analytics · email."""
     sinks = []
     for path in sorted(files):
+        if path in skip_paths:
+            continue
         lines = files[path].split("\n")
         hits = []
         ai_import = None
@@ -649,7 +706,7 @@ def find_consent(files: dict, columns: list) -> dict:
 
 EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sql", ".json", ".env.example")
 SKIP_DIRS = {"node_modules", ".next", ".git", "dist", "build", ".vercel", ".turbo", "coverage"}
-MAX_BYTES = 200 * 1024
+MAX_BYTES = limit("AST_MAX_FILE_SIZE_KB", 500, 2048) * 1024
 
 
 def load_repo(path: str) -> dict:
@@ -713,14 +770,17 @@ def case_from_repo(path: str) -> dict:
     return case_from_files(load_repo(path), os.path.basename(os.path.abspath(path)))
 
 
-def case_from_files(files: dict, name: str) -> dict:
+def case_from_files(files: dict, name: str, *, sinks=None, consent=None) -> dict:
     """Như case_from_repo nhưng nhận file đã đọc sẵn {đường_dẫn: nội_dung} (vd từ file .zip, không ghi đĩa)."""
     columns = repo_columns(files)
     wanted = {}
-    for s in find_sinks(files):
+    for s in (find_sinks(files) if sinks is None else sinks):
+        for step in s.get("ast", {}).get("steps", []):
+            wanted.setdefault(step["file"], set()).add(step["line"])
         wanted.setdefault(s["file"], set()).update(range(s["tu_dong"], s["den_dong"] + 1))
         wanted[s["file"]].update(s.get("dong_lien_quan") or [])
-    consent = find_consent(files, columns)
+    if consent is None:
+        consent = find_consent(files, columns)
     for loc in consent["tich_san"]:
         wanted.setdefault(loc["file"], set()).update(range(max(1, loc["line"] - 3), loc["line"] + 4))
     for loc in consent["im_lang_dong_y"]:

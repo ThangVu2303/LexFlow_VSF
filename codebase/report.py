@@ -52,6 +52,9 @@ def render(findings: dict, sent: list, refused: bool = False, message: str = "",
             for ev in f["bang_chung"][:5]:
                 where = "%s:%s" % (ev.get("file"), ev.get("line")) if ev.get("file") else "(case)"
                 out.append("   Bằng chứng %s — %s" % (where, ev.get("snippet") or ""))
+                if ev.get("data_flow"):
+                    out.append("   Luồng dữ liệu " + " → ".join("%s:%d (%s)" % (
+                        step["file"], step["line"], step["operation"]) for step in ev["data_flow"]))
             if f.get("han_chot"):
                 out.append("   Hạn: " + f["han_chot"])
             if f.get("muc_phat"):

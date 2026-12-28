@@ -51,6 +51,7 @@ Giao diện trong `web/` được phục vụ cùng API Python. Để chạy c�
 
 ```powershell
 $env:LEXFLOW_MODE = "rule"
+python -m pip install -r requirements.txt
 python codebase/server.py
 ```
 
@@ -76,3 +77,10 @@ Chạy `python run.py check` để kiểm tra bộ câu hỏi và `python run.py
 ## Lưu ý
 
 LexFlow được định hướng là công cụ hỗ trợ rà soát mã nguồn. Kết quả cần được người có chuyên môn kiểm tra trước khi sử dụng để đưa ra quyết định pháp lý.
+
+## Phân tích mã nguồn V4
+
+Bộ quét mặc định kết hợp Tree-sitter và Regex cho JS, JSX, TS và TSX. Cài các gói trong requirements.txt bằng Python 3.11. Tùy chọn LEXFLOW_ANALYZER chọn bộ phân tích tĩnh, còn LEXFLOW_MODE quyết định có dùng model hay không.
+
+- [Kiến trúc và giới hạn](docs/architecture-v4.md)
+- [Đối chứng và benchmark lần 4](docs/benchmark-methodology.md)

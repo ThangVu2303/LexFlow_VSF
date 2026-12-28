@@ -19,6 +19,8 @@ Nối model thật: điền .env (chép từ .env.example), rồi viết nhánh 
 """
 import json
 import os
+from email.utils import parsedate_to_datetime
+import random
 import socket
 import time
 import urllib.error
@@ -68,7 +70,30 @@ def _env_num(name, kind):
 MODEL_MAX_TOKENS = _env_num("MODEL_MAX_TOKENS", int)
 MODEL_TEMPERATURE = _env_num("MODEL_TEMPERATURE", float)
 CLAUDE_DEFAULT_MAX_TOKENS = 1024   # API Claude bắt buộc max_tokens
-RETRY_WAITS = (2, 4)               # giây chờ trước lần thử lại thứ 1, 2 (tổng 3 lần gọi)
+MAX_RETRIES = max(0, min(5, int(os.getenv("API_MAX_RETRIES") or 3)))
+RETRY_BASE = max(0.1, float(os.getenv("API_RETRY_DELAY") or 2))
+RETRY_WAITS = tuple(min(60, RETRY_BASE * 2**i) for i in range(MAX_RETRIES))
+
+
+def retry_delay(headers, attempt):
+    delay = RETRY_WAITS[attempt] + random.uniform(0, 0.5)
+    headers = headers or {}
+    retry = headers.get("Retry-After")
+    reset = headers.get("X-RateLimit-Reset")
+    try:
+        if retry:
+            try:
+                delay = max(delay, float(retry))
+            except ValueError:
+                delay = max(delay, parsedate_to_datetime(retry).timestamp() - time.time())
+        elif reset:
+            epoch = float(reset)
+            delay = max(delay, (epoch / 1000 if epoch > 1e12 else epoch) - time.time())
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return min(120, delay)
+
+
 RETRY_STATUS = {408, 409, 429}     # cộng mọi mã 5xx
 SHOW_RAW = False   # đổi thành True để in nguyên phản hồi của API khi cần tìm tên trường
 URL_OPENAI = "https://api.openai.com/v1/chat/completions"
@@ -101,10 +126,12 @@ def post_json(url, headers, body, timeout=60):
         url, data=json.dumps(body).encode("utf-8"), method="POST",
         headers=dict({"Content-Type": "application/json"}, **headers))
     for attempt in range(len(RETRY_WAITS) + 1):
+        response_headers = None
         try:
             data = _send(req, timeout)
             break
         except urllib.error.HTTPError as e:
+            response_headers = e.headers
             with e:
                 msg = "HTTP %d: %s" % (e.code, e.read().decode("utf-8", "replace")[:300])
             retry = e.code in RETRY_STATUS or e.code >= 500
@@ -113,7 +140,7 @@ def post_json(url, headers, body, timeout=60):
             retry = True
         if not retry or attempt == len(RETRY_WAITS):
             raise RuntimeError(mask_key(msg + ("" if attempt == 0 else " (sau %d lần gọi)" % (attempt + 1))))
-        time.sleep(RETRY_WAITS[attempt])
+        time.sleep(retry_delay(response_headers, attempt))
     if SHOW_RAW:
         print(json.dumps(data, ensure_ascii=False, indent=2)[:3000])
     return data
@@ -136,7 +163,8 @@ def call_openai(system, user, model, *, url=URL_OPENAI):
     # completion_tokens đã GỒM token suy luận (đã kiểm 27/11 với gpt-6-luna: 31 = 21 suy luận + 10 trả lời).
     u = data["usage"]
     return {"text": data["choices"][0]["message"].get("content") or "",
-            "tokens_in": u["prompt_tokens"], "tokens_out": u["completion_tokens"]}
+            "tokens_in": u["prompt_tokens"], "tokens_out": u["completion_tokens"],
+            **({"cost_usd": u["cost"]} if url == URL_OPENROUTER and u.get("cost") is not None else {})}
 
 
 def call_openrouter(system, user, model):
@@ -173,4 +201,5 @@ def call_model(system: str, user: str, model: str = None) -> dict:
     if not API_KEY:
         raise RuntimeError("chưa điền API_KEY trong .env")
     r = fn(system, user, model)
-    return {"text": r["text"], "model": model, "tokens_in": int(r["tokens_in"]), "tokens_out": int(r["tokens_out"])}
+    return {"text": r["text"], "model": model, "tokens_in": int(r["tokens_in"]), "tokens_out": int(r["tokens_out"]),
+            **({"cost_usd": r["cost_usd"]} if "cost_usd" in r else {})}

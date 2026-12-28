@@ -31,7 +31,12 @@ class FlowTests(unittest.TestCase):
                 for group in ("C1", "C2"):
                     self.assertEqual(result[group]["trang_thai"], row[group], group)
                 if key == "staff":
-                    self.assertEqual([s["file"] for s in paths[-1]["sink"]["via"]], ["relay.ts", "gateway.ts"])
+                    sink = paths[-1]["sink"]
+                    if "ast" in sink:
+                        self.assertEqual({s["file"] for s in sink["ast"]["steps"]},
+                                         {"route.ts", "relay.ts", "gateway.ts"})
+                    else:
+                        self.assertEqual([s["file"] for s in sink["via"]], ["relay.ts", "gateway.ts"])
                 if key == "unused-endpoint":
                     self.assertFalse(paths)
 
