@@ -32,6 +32,13 @@ class CallGraph:
                     self.edges[parent].append(fn)
                     self.incoming[fn].append((parent, None))
                     self.callbacks[fn].append(call)
+        # JSX event registration is a callback edge, never a positional invocation.
+        for expr in index.jsx_events:
+            fn = expr if expr.type in FUNCTIONS else index.resolve(expr, text(expr))
+            if fn and fn.type in FUNCTIONS:
+                parent = owner(expr)
+                self.edges[parent].append(fn)
+                self.incoming[fn].append((parent, None))
         # A helper file referenced from another entry is not itself a new application root.
         deps = {index.path(fn) for fn, links in self.incoming.items()
                 if any(index.path(src) in self.entries and index.path(src) != index.path(fn)
@@ -61,8 +68,14 @@ class CallGraph:
             self.distance[node] = depth
             queue.extend((child, depth + 1) for child in self.edges[node])
 
-    def role(self, call, env, host):
+    def role(self, call, env, host, url=""):
         """A notification is still checked and contributes to the aggregate finding."""
+        path = url.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+        if (re.search(r"/oauth2?(?:/v2\.0)?/token$", path, re.I)
+                or (host.startswith(("oauth.", "oauth2.")) and path.endswith("/token"))):
+            return "authentication"
+        if host == "api.telegram.org" and re.search(r"/send(?:Message|Photo|Document)$", path, re.I):
+            return "notification"
         if not self.entries or self.index.path(call) in self.entries:
             return "primary"
         names = [text(field(site, "function")) for site in env.values() if site]

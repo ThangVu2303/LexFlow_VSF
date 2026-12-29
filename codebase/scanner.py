@@ -131,6 +131,21 @@ def parse_sql(sql: str, file=None) -> list:
 _AI_IMPORT = re.compile(
     r"""(?:from\s+|require\(\s*|import\s+)['"](openai|@anthropic-ai/sdk|@google/generative-ai|@google/genai|"""
     r"""@ai-sdk/(?:openai|anthropic|google)|groq-sdk|@mistralai/mistralai|cohere-ai)['"]""")
+# Require a sending method. A package import, constructor or local lookup is not a transfer.
+_OUTBOUND_SDK = (
+    (re.compile(r"\bstripe\.(?:checkout\.sessions|paymentIntents|customers|subscriptions|invoices|paymentMethods)\.(?:create|update|confirm)\s*\("), "http_ngoai", "api.stripe.com"),
+    (re.compile(r"\b(?:sgMail|sendgrid)\.send(?:Multiple)?\s*\("), "email", "api.sendgrid.com"),
+    (re.compile(r"\b(?:postmark|postmarkClient)\.sendEmail(?:WithTemplate)?\s*\("), "email", "api.postmarkapp.com"),
+    (re.compile(r"\b(?:openai|client\.openai)\.(?:embeddings|images|audio\.transcriptions)\.(?:create|generate)\s*\("), "ai_nuoc_ngoai", "api.openai.com"),
+)
+
+
+def sdk_endpoint(code):
+    for pattern, kind, host in _OUTBOUND_SDK:
+        if pattern.search(code):
+            return kind, host
+
+
 _AI_CALL = re.compile(
     r"(chat\.completions\.create|responses\.create|messages\.create|generateContent(?:Stream)?|"
     r"\bgenerateText\s*\(|\bstreamText\s*\(|\bgenerateObject\s*\()")
@@ -493,6 +508,10 @@ def find_sinks(files: dict, *, skip_paths=()) -> list:
             if request and request[1] in urls:
                 _, kind, host = urls[request[1]]
                 hits.append((i, kind, host))
+                continue
+            sdk = sdk_endpoint(_code_only(line))
+            if sdk:
+                hits.append((i, *sdk))
                 continue
             m = _AI_URL.search(line) or _AI_CALL.search(line)
             if m:

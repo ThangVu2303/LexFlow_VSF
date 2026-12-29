@@ -63,7 +63,7 @@ def scan_case(case: dict) -> dict:
 def classify_columns(columns: list, mo_ta: str, mode: str) -> list:
     """classify_columns · input: cột, mô tả app, chế độ (rule | hybrid) · output: [{table, column, nhom, do_tin_cay}].
     rule: so từ khoá, không gọi model. hybrid: 1 lần gọi model, chỉ gửi tên bảng / tên cột / mô tả. Không ghi dữ liệu."""
-    labels = classify.classify_rule(columns) if mode == "rule" else classify.classify_llm(columns, mo_ta)
+    labels = classify.classify_rule(columns, mo_ta) if mode == "rule" else classify.classify_llm(columns, mo_ta)
     for lab, col in zip(labels, columns):
         lab["file"], lab["line"] = col.get("file"), col.get("line")
     return labels
@@ -77,6 +77,8 @@ def rank_sinks(sinks, pii_columns):
         fields = " ".join(ast.get("fields", ()))
         distance = sink.get("distance")
         weights = {
+            "subject_link": 32 if ast.get("subject_proofs") else 0,
+            "form_input": 12 if ast.get("form_input") else 0,
             "database_payload": 20 if ast.get("payload_fields") else 0,
             "entry": 35 if sink.get("entry") else 0,
             "reachable": max(1, 20 - distance * 3) if distance is not None else 0,
@@ -104,10 +106,15 @@ def _diagnose(rank, item, res=None):
     score, number, sink, factors = item
     ast = sink.get("ast", {})
     info = res or {}
+    stages, omitted = verify.audit(sink)
     decision(sink_id="sink_%03d" % number, rank=rank, score=score, factors=factors,
              flags=ast.get("flags", []), distance=sink.get("distance"),
+             evidence_stages=info.get("evidence_stages", list(stages)), omitted_stages=info.get("omitted_stages", omitted),
+             control_flags=ast.get("control_flags", []),
+             contact_proof=bool(info.get("contact_proof")), part_count=len(ast.get("parts", [])),
              flow_role=sink.get("flow_role", "primary"), endpoint_id=sink.get("endpoint_id"),
              database_link=bool(ast.get("payload_fields")), payload_flags=ast.get("payload_flags", []),
+             retry_skipped=info.get("retry_skipped"), service_identity=bool(ast.get("service_identity")),
              first_gap=info.get("first_gap"), gap=verify.evidence_gap(sink, info) if res else None,
              reused=bool(info.get("_reused")), selected=res is not None, reason=verify.reason_code(info) if res is not None else "budget",
              method="cache" if info.get("_reused") else ("model" if info.get("_asked", True) else "static") if res is not None else "skipped",
@@ -124,6 +131,7 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
     ranked = rank_sinks(sinks, pii_columns)
     asked = 0
     endpoints, cache = {}, {}
+    unchecked = 0
     for rank, item in enumerate(ranked, 1):
         s = item[2]
         endpoint = (s.get("kind"), s.get("endpoint"))
@@ -131,11 +139,12 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
         s["sink_id"] = "sink_%03d" % item[1]
         ast = s.get("ast")
         static = verify.verify_path_rule(s, pii_columns) if mode == "rule" or ast else None
-        certain = (ast and not ast["flags"] and static.get("nguon") == "he_thong"
+        certain = (ast and not ast["flags"] and not ast.get("indirect") and static.get("nguon") == "he_thong"
                    and verify.pii_fields_in_code(" ".join(ast["fields"]))
                    and any(x["operation"] == "property" for x in ast["steps"])
                    and not s.get("dich_tu_mo_ta"))
-        if static and (static.get("linked_profile") or static.get("database_payload")):
+        if static and (static.get("contact_proof") or static.get("linked_profile") or static.get("database_payload")
+                       or static.get("subject_link") or (static.get("form_only") and ast and ast.get("form_input"))):
             certain = True
         if ast and s.get("kind") == "email" and verify._recipient(s) == "dong" and ast.get("recipient_fields"):
             certain = static.get("nguon") == "he_thong"
@@ -148,17 +157,21 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
                 [endpoint, verify.evidence_text(s), verify._recipient(s) if s.get("kind") == "email" else "",
                  {k: s.get(k) for k in ("file", "line", "flow_role", "bindings", "via", "requests",
                                        "sources", "fragments", "expansion", "call_sites", "dich_tu_mo_ta")},
-                 {k: (ast or {}).get(k) for k in ("flags", "fields", "payload_fields", "request_fields")}],
+                 s.get("flow"), {k: (ast or {}).get(k) for k in (
+                     "flags", "fields", "payload_fields", "payload_flags", "request_fields", "recipient_fields")}],
                 sort_keys=True, ensure_ascii=False)
             if fingerprint in cache:
-                res = dict(deepcopy(cache[fingerprint]), _reused=True, _asked=False)
+                res = dict(deepcopy(cache[fingerprint]), _reused=True, _asked=False, second_pass=False)
+                res.pop("retry_skipped", None)
             elif asked >= MAX_STEPS:
                 _diagnose(rank, item)
+                unchecked += 1
                 continue
             else:
                 asked += 1
                 res = verify.verify_path_llm(s, pii_columns)
-                if not verify.evidence_gap(s, res):
+                # Identical missing evidence stays unresolved. Do not cache malformed replies.
+                if verify.reason_code(res) not in ("invalid_reply", "quote_mismatch", "unlinked_quotes"):
                     cache[fingerprint] = deepcopy(res)
         status = ("INSUFFICIENT" if res.get("thieu_bang_chung") or
                   (res["xac_nhan"] and res["nguon"] == "khong_ro") else
@@ -179,6 +192,8 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
         if (sink["kind"] == "email" and path.get("thieu_bang_chung")
                 and (sink["file"], sink["line"]) in resolved):
             path["resolved_by_caller"] = True
+    if unchecked and out:
+        out[0]["unchecked_count"] = unchecked
     return out
 
 

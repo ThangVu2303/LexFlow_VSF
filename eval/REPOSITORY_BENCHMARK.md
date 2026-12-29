@@ -1,5 +1,7 @@
 # Benchmark mã nguồn của 12 ca corpus
 
+Xem [bộ 100 tình huống mới](BENCHMARK-100.md) để chấm bốn metric ban đầu.
+
 Đã đối chiếu 12 đầu vào và nhãn với [benchmark gốc](benchmark.csv). [Chỉ mục](benchmark-repository.csv) lưu mã ca, mã repo, số dòng cần đối chiếu, đường dẫn đã ẩn danh và đáp án. Đây là dữ liệu phát triển đã dùng trước đây, không phải holdout.
 
 ## Chạy Hybrid qua OpenRouter
@@ -15,17 +17,25 @@ Trình chạy kiểm tra chỉ mục, SHA-256 của cả ba ZIP và đủ 47 dò
 
 Mỗi ca dùng các tệp liên quan như phần offline bên dưới, cùng pipeline Hybrid của agent. OpenRouter nhận tên cột, mô tả và những đoạn bằng chứng do pipeline chọn sau bước lọc bí mật. Tối đa 5 luồng cần model được chọn theo mức liên quan. Xác minh tĩnh không chiếm ngân sách này. Một luồng có thể cần nhiều lượt gọi model. Không gửi cả ZIP. CSV và trace giữ kết luận, mã căn cứ và thống kê thay cho prompt và mã bên thứ ba.
 
-Nếu lượt mới là lần 7, xem bằng
+Nếu lượt mới là lần 8, xem bằng
 
 ```powershell
-python run.py score eval/run-7.csv
-Get-Content eval/run-7.repository.json -Encoding utf8
+python run.py score eval/run-8.csv
+Get-Content eval/run-8.repository.json -Encoding utf8
 ```
 
-- CSV đã chấm tự động, gồm trạng thái C1–C3, từng cột *_ok và pass toàn ca. Lỗi kỹ thuật tính trượt và được đếm riêng. Trace tại `traces/run-7.jsonl` lưu cấu hình, hash và sự kiện.
+- CSV đã chấm tự động, gồm trạng thái C1–C3, từng cột *_ok và pass toàn ca. Lỗi kỹ thuật tính trượt và được đếm riêng. Trace tại `traces/run-8.jsonl` lưu cấu hình, hash và sự kiện.
 - JSON tổng hợp điểm, token, tổng thời gian xử lý từng ca (không gồm chờ giữa ca và chuẩn bị ZIP) và chi phí USD từ usage.cost. Thiếu chi phí ở bất kỳ lần gọi nào thì tổng là null.
 - run_4_correct chấm lại đúng 12 đầu vào trích đoạn khi file lần 4 khớp bộ gốc. changes ghi các điểm thay đổi dạng [cũ, mới]. So sánh này dùng kết quả lịch sử, không chạy lại lần 4.
-- Nếu có lỗi API, `python run.py eval --retry-errors eval/run-7.csv` gọi lại riêng các ca lỗi và ghi kết quả bổ sung, không sửa lượt gốc.
+- Nếu có lỗi API, `python run.py eval --retry-errors eval/run-8.csv` gọi lại riêng các ca lỗi và ghi kết quả bổ sung, không sửa lượt gốc.
+
+## Thay đổi ở V8
+
+V8 giữ nhãn và ngân sách V7. C1 ghi từng lời gọi trong flows[].calls, kể cả các nhánh xác thực và thông báo. Một nhánh còn thiếu bằng chứng vẫn được tính vào pending. Trường service_identity trong trace cho biết có nguồn tài khoản dịch vụ, không loại trừ dữ liệu người dùng đi cùng.
+
+Trong báo cáo JSON, run_7_correct và changes_vs_run_7 đối chiếu kết quả với V7 khi mã ca, đầu vào và nhãn khớp. Xem thêm second_pass.attempted, resolved và skipped_no_new_evidence để phân biệt lượt gọi bổ sung, lượt đã giải quyết được thiếu bằng chứng và lượt bỏ qua do không có mã mới phù hợp. Đối chiếu chi phí thực tế bằng cost_usd.
+
+Sau khi chốt V8, dùng hướng dẫn [holdout C1](SCOPE-V7.md) để chạy 30 mô-đun riêng. Tên thư mục holdout-v7 chỉ phiên bản tập dữ liệu đã khóa.
 
 ## Thay đổi từ lần 7
 

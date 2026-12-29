@@ -140,7 +140,6 @@ def _sink_evidence(paths):
 
 def evaluate_c1(paths):
     """Preserve the whole-case verdict and independently expose each destination and role."""
-    result = _c1_verdict(paths)
     groups = {}
     for path in paths:
         if path.get("resolved_by_caller"):
@@ -148,15 +147,37 @@ def evaluate_c1(paths):
         sink = path.get("sink") or {}
         key = (sink.get("endpoint_id") or sink.get("endpoint"), sink.get("flow_role", "primary"))
         groups.setdefault(key, []).append(path)
-    result["flows"] = []
+    flows = []
+    active = []
     for (endpoint, role), members in groups.items():
+        # A verified invocation never clears an unresolved sibling at the same endpoint.
+        calls = []
+        for member in members:
+            finding = _c1_verdict([member])
+            calls.append({"sink_id": (member.get("sink") or {}).get("sink_id"),
+                          "trang_thai": finding["trang_thai"], "review_type": finding.get("review_type")})
         verdict = _c1_verdict(members)
-        result["flows"].append({
+        active.extend(members)
+        flows.append({
+            "calls": calls,
             "endpoint_id": endpoint, "role": role, "trang_thai": verdict["trang_thai"],
             "review_type": verdict.get("review_type"), "can_cu": verdict["can_cu"],
             "sinks": [(p.get("sink") or {}).get("sink_id") for p in members],
-            "pending": sum(bool(p.get("thieu_bang_chung")) for p in members),
+            "pending": sum(call["review_type"] == "technical" for call in calls),
         })
+    result = _c1_verdict(active)
+    result["flows"] = flows
+    unchecked = sum(p.get("unchecked_count", 0) for p in paths)
+    if unchecked:
+        result["unchecked_count"] = unchecked
+        result["evidence_scope"] = "partial"
+        result["giai_thich"] += f" Còn {unchecked} lời gọi chưa được kiểm tra do giới hạn xác minh."
+        if result["trang_thai"] == "KHONG_KICH_HOAT":
+            result.update(trang_thai="CAN_LUAT_SU", review_type="technical",
+                          next_action="collect_evidence", thieu_bang_chung=True)
+    result["pending"] = sum(flow["pending"] for flow in flows)
+    if result["pending"] and result["trang_thai"] == "KICH_HOAT":
+        result["giai_thich"] += f" Còn {result['pending']} lời gọi cần bổ sung bằng chứng kỹ thuật."
     return result
 
 
@@ -181,13 +202,16 @@ def _c1_verdict(paths):
         return _finding("CAN_LUAT_SU", [],
                         "Cần bổ sung mã nguồn trước khi đánh giá pháp lý. " + " ".join(gaps),
                         _sink_evidence(unresolved), thieu_bang_chung=True, review_type="technical",
-                        next_action="collect_evidence")
+                        next_action="collect_evidence", evidence_scope="incomplete")
     if other:
         return _finding("CAN_LUAT_SU", C1_CAN_LUAT_SU,
                         "Dữ liệu gửi ra ngoài là chữ người dùng tự nhập hoặc chưa xác định được nguồn; có thể thuộc trường hợp không phải đánh giá tác động — cần luật sư xem.",
                         _sink_evidence(other), review_type="legal", next_action="legal_review")
-    return _finding("KHONG_KICH_HOAT", [], "Không thấy đường đi mang dữ liệu cá nhân ra dịch vụ nước ngoài.",
-                    _sink_evidence([p for p in paths if not p.get("xac_nhan")]))
+    if not active:
+        return _finding("KHONG_KICH_HOAT", [], "Chưa phát hiện điểm gửi ra nước ngoài trong phạm vi đã quét.",
+                        evidence_scope="no_sink")
+    return _finding("KHONG_KICH_HOAT", [], "Không thấy dữ liệu cá nhân trong các lời gọi đã kiểm tra.",
+                    _sink_evidence([p for p in active if not p.get("xac_nhan")]), evidence_scope="checked")
 
 
 # ---------------------------------------------------------------- C2

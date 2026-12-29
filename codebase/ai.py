@@ -20,6 +20,7 @@ Nối model thật: điền .env (chép từ .env.example), rồi viết nhánh 
 import json
 import os
 from email.utils import parsedate_to_datetime
+from http.client import IncompleteRead
 import random
 import socket
 import time
@@ -133,9 +134,13 @@ def post_json(url, headers, body, timeout=60):
         except urllib.error.HTTPError as e:
             response_headers = e.headers
             with e:
-                msg = "HTTP %d: %s" % (e.code, e.read().decode("utf-8", "replace")[:300])
+                try:
+                    detail = e.read().decode("utf-8", "replace")[:300]
+                except IncompleteRead:
+                    detail = "IncompleteRead"
+                msg = "HTTP %d: %s" % (e.code, detail)
             retry = e.code in RETRY_STATUS or e.code >= 500
-        except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as e:
+        except (IncompleteRead, urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as e:
             msg = "%s: %s" % (type(e).__name__, getattr(e, "reason", e))
             retry = True
         if not retry or attempt == len(RETRY_WAITS):

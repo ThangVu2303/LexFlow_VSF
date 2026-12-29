@@ -17,7 +17,8 @@ EXTRA = ["cost_usd", "C1", "C2", "C3", "C1_ok", "C2_ok", "C3_ok"]
 
 def prepare(items, mode):
     """Validate all sources before the first paid call, including for --try."""
-    if mode != "fake" and agent._mode() != "hybrid":
+    engine_mode = "rule" if mode == "rule" else "hybrid"
+    if mode != "fake" and agent._mode() != engine_mode:
         raise SystemExit("Đặt LEXFLOW_MODE=hybrid. Để chạy offline dùng python eval/repository.py --full.")
     cases = repo.corpus()
     indexed = [{k: str(v) for k, v in repo.index_row(c).items()} for c in cases]
@@ -50,16 +51,26 @@ def prepare(items, mode):
     def answer(ref):
         inp, files, entries = contexts[ref]
         ctx = repo.tools._context(inp, files, repo.scanner.columns_from_case(inp), entries=entries)
-        return agent._pipeline(ctx, "hybrid")
+        return agent._pipeline(ctx, engine_mode)
 
     print(f"Đã kiểm {len(rows)} ca, {sum(len(c['code']) for c in cases)} dòng, {len(hashes)} ZIP.")
     return rows, answer, dict(dataset="repository", sha256=hashes, files=counts,
-                              analyzer=analysis.mode(), provider=ai.MODEL_PROVIDER, mode="hybrid",
-                              analysis_version=7, model=ai.MODEL_NAME, verify_model=ai.verify_model(),
-                              graph_depth=analysis.limit("CALL_GRAPH_DEPTH", 16, 48),
-                              graph_paths=analysis.limit("CALL_GRAPH_PATHS", 8, 64),
-                              flow_depth=analysis.limit("DATA_FLOW_MAX_DEPTH", 24, 48),
-                              verification_budget=repo.tools.MAX_STEPS)
+                              provider=ai.MODEL_PROVIDER, mode=engine_mode,
+                              model=ai.MODEL_NAME, verify_model=ai.verify_model(), **analysis_settings())
+
+
+def analysis_settings():
+    return dict(analysis_version=10, analyzer=analysis.mode(),
+                fragments=analysis.limit("EVIDENCE_MAX_FRAGMENTS", 12, 32),
+                expand=analysis.enabled("CONTEXT_EXPANSION_ENABLED"),
+                second_pass=analysis.enabled("AI_SECOND_PASS_ENABLED"),
+                graph_depth=analysis.limit("CALL_GRAPH_DEPTH", 16, 48),
+                graph_paths=analysis.limit("CALL_GRAPH_PATHS", 8, 64),
+                flow_depth=analysis.limit("DATA_FLOW_MAX_DEPTH", 24, 48),
+                complex_depth=analysis.limit("DATA_FLOW_MAX_DEPTH", 32, 48),
+                flow_paths=analysis.limit("DATA_FLOW_MAX_PATHS", 50, 250),
+                complex_paths=analysis.limit("DATA_FLOW_MAX_PATHS", 90, 250),
+                verification_budget=repo.tools.MAX_STEPS)
 
 
 def total_cost(values):
@@ -112,12 +123,26 @@ def record(row, events):
         row["output"] = "```json\n" + json.dumps(result, ensure_ascii=False) + "\n```"
     else:
         row["output"] = ""
+    return safe_events(events)
+
+
+def safe_events(events):
+    """Only fixed diagnostic keys, no source code, prompts or raw errors."""
     allowed = {"kind", "name", "model", "tokens_in", "tokens_out", "cost_usd", "latency_s"}
-    diagnostics = {"flow_role", "endpoint_id", "database_link", "payload_flags", "first_gap", "gap", "reused",
+    diagnostics = {"control_flags", "evidence_stages", "omitted_stages", "contact_proof", "part_count",
+                   "retry_skipped", "service_identity", "flow_role", "endpoint_id", "database_link", "payload_flags", "first_gap", "gap", "reused",
                    "sink_id", "rank", "score", "factors", "flags", "distance", "selected", "reason",
                    "method", "evidence_status", "second_pass", "fragments", "request_link"}
-    return [{**{k: v for k, v in e.items() if k in allowed or (e["kind"] == "decision" and k in diagnostics)}, **({"error": "failed"} if e.get("error") else {})}
-            for e in events if e["kind"] != "note"]
+    filtered = []
+    for event in events:
+        if event["kind"] not in {"tool", "model", "decision"}:
+            continue
+        keys = allowed | diagnostics if event["kind"] == "decision" else allowed
+        clean = {k: v for k, v in event.items() if k in keys}
+        if event.get("error"):
+            clean["error"] = "failed"
+        filtered.append(clean)
+    return filtered
 
 
 def report(rows, path):
@@ -143,7 +168,7 @@ def report(rows, path):
                                             if scores[r["id"]][k] != r[k]} for r in rows}
         else:
             print("Bỏ so sánh vì lần 4 không khớp ID, đầu vào hoặc nhãn.")
-    for number in (5, 6):
+    for number in (5, 6, 7, 8):
         baseline = path.with_name(f"run-{number}.csv")
         if not baseline.exists() or baseline == path:
             continue
@@ -161,6 +186,11 @@ def report(rows, path):
     decisions = [e for e in map(json.loads, events) if e["kind"] == "decision"]
     result["evidence_gaps"] = dict(Counter(e["gap"] for e in decisions if e.get("gap")))
     result["verification_methods"] = dict(Counter(e["method"] for e in decisions))
+    result["second_pass"] = {
+        "attempted": sum(bool(e.get("second_pass")) for e in decisions),
+        "resolved": sum(bool(e.get("second_pass")) and not e.get("gap") for e in decisions),
+        "skipped_no_new_evidence": sum(e.get("retry_skipped") == "no_relevant_evidence" for e in decisions),
+    }
     result["coverage"] = {}
     for row in rows:
         subset = [e for e in decisions if e["case"] == row["id"]]

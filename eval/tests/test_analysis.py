@@ -196,6 +196,19 @@ function run() { const val = pick(product);
             sink["mo_ta"] = "Dữ liệu thử nghiệm"
             self.assertEqual(verify.verify_path_llm(sink, [])["nguon"], "khong_ro")
 
+    def test_incomplete_response(self):
+        with patch.object(ai, "RETRY_WAITS", (1,)), patch.object(ai.time, "sleep") as sleep, \
+                patch.object(ai, "_send", side_effect=[ai.IncompleteRead(b"partial"), {"ok": True}]):
+            self.assertTrue(ai.post_json("https://example.org", {}, {})["ok"])
+            sleep.assert_called_once()
+
+    def test_incomplete_response_stops(self):
+        with patch.object(ai, "RETRY_WAITS", (1,)), patch.object(ai.time, "sleep"), \
+                patch.object(ai, "_send", side_effect=ai.IncompleteRead(b"partial")) as send:
+            with self.assertRaisesRegex(RuntimeError, "IncompleteRead"):
+                ai.post_json("https://example.org", {}, {})
+            self.assertEqual(send.call_count, 2)
+
     def test_retry_after(self):
         err = HTTPError("https://example.org",429,"slow",{"Retry-After":"7"},io.BytesIO(b"retry"))
         with patch.object(ai, "_send", side_effect=[err, {"ok": True}]), patch.object(ai.time, "sleep") as sleep:

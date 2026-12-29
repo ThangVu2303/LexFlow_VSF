@@ -38,8 +38,9 @@ class Index:
         self.trees, self.paths, self.imports, self.defaults = {}, {}, {}, {}
         self.defs, self.params, self.returns = defaultdict(list), {}, defaultdict(list)
         self.calls, self.targets, self.callers = [], {}, defaultdict(list)
-        self.objects, self.functions = [], []
+        self.objects, self.functions, self.jsx_events = [], [], []
         self.assignments = defaultdict(list)
+        self.form_writes = defaultdict(list)
         self.namespaces, self.exports = {}, {}
         for path, source in files.items():
             tree = parse(path, source)
@@ -50,7 +51,10 @@ class Index:
             for n in walk(tree.root_node):
                 self.record(path, n)
         for call in self.calls:
-            fn = self.resolve(call, text(field(call, "function")))
+            callee = field(call, "function")
+            if callee and callee.type == "identifier" and ancestor(call, {"jsx_attribute"}):
+                self.form_writes[self.path(call), text(callee)].append(call)
+            fn = self.resolve(call, text(callee))
             if fn and fn.type in FUNCTIONS:
                 self.targets[call] = fn
                 self.callers[fn].append(call)
@@ -69,7 +73,11 @@ class Index:
                     return root + suffix
 
     def record(self, path, n):
-        if n.type == "import_statement":
+        if n.type == "jsx_attribute" and len(n.named_children) == 2:
+            key, expr = n.named_children
+            if text(key).startswith("on") and text(key)[2:3].isupper() and expr.type == "jsx_expression":
+                self.jsx_events.extend(c for c in expr.named_children if c.type != "comment")
+        elif n.type == "import_statement":
             module = self.module(path, text(field(n, "source")).strip("'\""))
             if module:
                 for spec in walk(n):
@@ -172,6 +180,13 @@ class Index:
         return None, "", None
 
     def resolve(self, n, name):
+        if name.startswith("this.") and name.count(".") == 1:
+            body = ancestor(n, {"class_body"})
+            if body:
+                candidates = [m for m in body.named_children if m.type == "method_definition"
+                              and text(field(m, "name")) == name[5:]]
+                if len(candidates) == 1:
+                    return candidates[0]
         if name.count(".") == 1:
             obj, key = name.split(".")
             module = self.namespaces.get((self.path(n), obj))

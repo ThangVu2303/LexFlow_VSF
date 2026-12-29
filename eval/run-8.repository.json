@@ -1,0 +1,404 @@
+{
+  "total": 12,
+  "correct": {
+    "pass": 10,
+    "C1_ok": 10,
+    "C2_ok": 12,
+    "C3_ok": 12
+  },
+  "errors": 0,
+  "tokens_in": 44216,
+  "tokens_out": 16200,
+  "latency_s": 280.887,
+  "cost_usd": "0.065249350",
+  "run_4_correct": {
+    "pass": 6,
+    "C1_ok": 7,
+    "C2_ok": 12,
+    "C3_ok": 12
+  },
+  "changes": {
+    "dt-r01-001": {},
+    "dt-r02-001": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    },
+    "dt-r02-002": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    },
+    "dt-r02-003": {},
+    "dt-r02-004": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    },
+    "dt-r03-001": {},
+    "dt-r03-002": {},
+    "dt-r01-002": {},
+    "dt-r02-005": {},
+    "dt-r02-006": {
+      "pass": [
+        0,
+        1
+      ]
+    },
+    "dt-r02-007": {
+      "pass": [
+        1,
+        0
+      ],
+      "C1_ok": [
+        1,
+        0
+      ]
+    },
+    "dt-r02-008": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    }
+  },
+  "run_5_correct": {
+    "pass": 6,
+    "C1_ok": 6,
+    "C2_ok": 12,
+    "C3_ok": 12
+  },
+  "changes_vs_run_5": {
+    "dt-r01-001": {},
+    "dt-r02-001": {},
+    "dt-r02-002": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    },
+    "dt-r02-003": {},
+    "dt-r02-004": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    },
+    "dt-r03-001": {},
+    "dt-r03-002": {},
+    "dt-r01-002": {},
+    "dt-r02-005": {},
+    "dt-r02-006": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    },
+    "dt-r02-007": {},
+    "dt-r02-008": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    }
+  },
+  "run_6_correct": {
+    "pass": 10,
+    "C1_ok": 10,
+    "C2_ok": 12,
+    "C3_ok": 12
+  },
+  "changes_vs_run_6": {
+    "dt-r01-001": {},
+    "dt-r02-001": {},
+    "dt-r02-002": {},
+    "dt-r02-003": {},
+    "dt-r02-004": {},
+    "dt-r03-001": {},
+    "dt-r03-002": {},
+    "dt-r01-002": {},
+    "dt-r02-005": {
+      "pass": [
+        1,
+        0
+      ],
+      "C1_ok": [
+        1,
+        0
+      ]
+    },
+    "dt-r02-006": {
+      "pass": [
+        0,
+        1
+      ],
+      "C1_ok": [
+        0,
+        1
+      ]
+    },
+    "dt-r02-007": {},
+    "dt-r02-008": {}
+  },
+  "run_7_correct": {
+    "pass": 10,
+    "C1_ok": 10,
+    "C2_ok": 12,
+    "C3_ok": 12
+  },
+  "changes_vs_run_7": {
+    "dt-r01-001": {},
+    "dt-r02-001": {},
+    "dt-r02-002": {},
+    "dt-r02-003": {},
+    "dt-r02-004": {},
+    "dt-r03-001": {},
+    "dt-r03-002": {},
+    "dt-r01-002": {},
+    "dt-r02-005": {},
+    "dt-r02-006": {},
+    "dt-r02-007": {},
+    "dt-r02-008": {}
+  },
+  "evidence_gaps": {
+    "transformation": 2,
+    "limit": 3,
+    "parameter": 2
+  },
+  "verification_methods": {
+    "skipped": 52,
+    "model": 18,
+    "static": 3
+  },
+  "second_pass": {
+    "attempted": 1,
+    "resolved": 0,
+    "skipped_no_new_evidence": 6
+  },
+  "coverage": {
+    "dt-r01-001": {
+      "checked": 0,
+      "unreachable": 0,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r02-001": {
+      "checked": 2,
+      "unreachable": 7,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r02-002": {
+      "checked": 1,
+      "unreachable": 0,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r02-003": {
+      "checked": 0,
+      "unreachable": 0,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r02-004": {
+      "checked": 1,
+      "unreachable": 0,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r03-001": {
+      "checked": 0,
+      "unreachable": 0,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r03-002": {
+      "checked": 0,
+      "unreachable": 0,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r01-002": {
+      "checked": 0,
+      "unreachable": 0,
+      "budget_skips": 0,
+      "unresolved": 0
+    },
+    "dt-r02-005": {
+      "checked": 5,
+      "unreachable": 2,
+      "budget_skips": 10,
+      "unresolved": 1
+    },
+    "dt-r02-006": {
+      "checked": 6,
+      "unreachable": 5,
+      "budget_skips": 3,
+      "unresolved": 5
+    },
+    "dt-r02-007": {
+      "checked": 5,
+      "unreachable": 17,
+      "budget_skips": 1,
+      "unresolved": 1
+    },
+    "dt-r02-008": {
+      "checked": 1,
+      "unreachable": 7,
+      "budget_skips": 0,
+      "unresolved": 0
+    }
+  },
+  "flow_states": {
+    "dt-r01-001": [],
+    "dt-r02-001": [
+      [
+        "dest_01",
+        "primary",
+        "KICH_HOAT",
+        0
+      ],
+      [
+        "dest_02",
+        "primary",
+        "KICH_HOAT",
+        0
+      ]
+    ],
+    "dt-r02-002": [
+      [
+        "dest_01",
+        "primary",
+        "KICH_HOAT",
+        0
+      ]
+    ],
+    "dt-r02-003": [],
+    "dt-r02-004": [
+      [
+        "dest_01",
+        "primary",
+        "KICH_HOAT",
+        0
+      ]
+    ],
+    "dt-r03-001": [],
+    "dt-r03-002": [],
+    "dt-r01-002": [],
+    "dt-r02-005": [
+      [
+        "dest_01",
+        "primary",
+        "KHONG_KICH_HOAT",
+        0
+      ],
+      [
+        "dest_02",
+        "authentication",
+        "CAN_LUAT_SU",
+        1
+      ],
+      [
+        "dest_03",
+        "related",
+        "KHONG_KICH_HOAT",
+        0
+      ]
+    ],
+    "dt-r02-006": [
+      [
+        "dest_01",
+        "primary",
+        "KICH_HOAT",
+        0
+      ],
+      [
+        "dest_02",
+        "related",
+        "CAN_LUAT_SU",
+        1
+      ],
+      [
+        "dest_03",
+        "notification",
+        "CAN_LUAT_SU",
+        4
+      ]
+    ],
+    "dt-r02-007": [
+      [
+        "dest_01",
+        "primary",
+        "KHONG_KICH_HOAT",
+        0
+      ],
+      [
+        "dest_02",
+        "notification",
+        "CAN_LUAT_SU",
+        1
+      ]
+    ],
+    "dt-r02-008": [
+      [
+        "dest_01",
+        "primary",
+        "KICH_HOAT",
+        0
+      ]
+    ]
+  },
+  "metrics": {
+    "phan_loai_viet_tat": {
+      "count": 1,
+      "total": 1
+    },
+    "trich_dan_dung": {
+      "count": 10,
+      "total": 10
+    },
+    "bao_dong_gia": {
+      "count": 0,
+      "total": 4
+    },
+    "tu_choi_dung": {
+      "count": 11,
+      "total": 11
+    }
+  }
+}

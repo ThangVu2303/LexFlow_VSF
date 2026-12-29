@@ -48,7 +48,7 @@ def render(findings: dict, sent: list, refused: bool = False, message: str = "",
             out.append("%s · %s: %s" % (key, TEN[key], f["trang_thai"]))
             out.append("   " + f["giai_thich"])
             for flow in f.get("flows", []):
-                role = {"primary": "chính", "related": "liên quan", "notification": "thông báo"}[flow["role"]]
+                role = {"primary": "chính", "related": "liên quan", "notification": "thông báo", "authentication": "xác thực"}[flow["role"]]
                 out.append("   %s · luồng %s · %s" % (flow["endpoint_id"], role, flow["trang_thai"]))
             for code in f["can_cu"]:
                 out.append("   Căn cứ %s — %s" % (code, _cite_short(code)))

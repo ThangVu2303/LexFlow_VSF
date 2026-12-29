@@ -48,3 +48,6 @@ evidence/survey/result.csv
 
 # Independent local comparisons
 eval/ablation-*.csv
+
+# Per-run local evaluation artifacts
+eval/results-100/

@@ -48,6 +48,11 @@ def endpoint(index, call, env):
         return
     if re.fullmatch(r"(?:globalThis\.|window\.)?fetch|(?:axios|ky|got)(?:\.(?:post|get|put|patch|delete))?", callee):
         return scanner.http_endpoint(url_pattern(index, inputs[0], env))
+    if callee in ("chat.sendMessage", "chat.sendMessageStream") and index.path(call) in getattr(index, "genai_files", ()):
+        return "ai_nuoc_ngoai", "generativelanguage.googleapis.com"
+    sdk = scanner.sdk_endpoint(callee + "(")
+    if sdk:
+        return sdk
     for regex, kind in ((scanner._AI_CALL, "ai_nuoc_ngoai"), (scanner._EMAIL, "email"),
                         (scanner._ANALYTICS, "analytics")):
         match = regex.search(callee + "(")
@@ -58,6 +63,8 @@ def endpoint(index, call, env):
 def analyze(index, files, entries=None):
     lines = {k: v.split("\n") for k, v in files.items() if k in index.trees}
     graph = CallGraph(index, entries)
+    index.genai_files = {path for path in lines if any(
+        m[1] in ("@google/genai", "@google/generative-ai") for m in scanner._AI_IMPORT.finditer(files[path]))}
     for serial, call in enumerate(index.calls, 1):
         if call.has_error:
             continue
@@ -76,7 +83,8 @@ def analyze(index, files, entries=None):
             dest = endpoint(index, call, env)
             if not dest:
                 continue
-            analysis = Slice(index, graph)
+            role = graph.role(call, env, dest[1], url_pattern(index, args(call)[0], env))
+            analysis = Slice(index, graph, notification=role == "notification")
             if truncated:
                 analysis.flags.add("limit")
             for arg in args(call):
@@ -85,8 +93,7 @@ def analyze(index, files, entries=None):
                 except RecursionError:
                     analysis.flags.add("limit")
                     break
-            role = graph.role(call, env, dest[1])
-            signature = (dest, role, frozenset(analysis.payload_interpolated),
+            signature = (dest, role, analysis.form_input, frozenset(analysis.subject_proofs), frozenset(analysis.payload_interpolated),
                          tuple(sorted(tuple(sorted(f)) for f, _ in analysis.payload_proofs)), tuple((r["file"], r["line"], r["column_byte"], r["operation"])
                                      for r in analysis.steps), frozenset(analysis.flags),
                          frozenset(analysis.fields), frozenset(analysis.recipient_fields))
@@ -98,10 +105,12 @@ def analyze(index, files, entries=None):
             raw = scanner.redact(text(call))
             sink["sources"] = [{"file": path, "line": i + offset + 1, "text": line.strip()[:600]}
                                for offset, line in enumerate(raw.splitlines()[:60]) if line.strip()]
+            sink["call_span"] = (call.start_byte, call.end_byte)
             sink["snippet"] = "\n".join(row["text"] for row in sink["sources"])
             sink["tu_dong"], sink["den_dong"] = i + 1, call.end_point.row + 1
             if len(raw.splitlines()) > 60 or any(len(line.strip()) > 600 for line in raw.splitlines()):
                 analysis.flags.add("limit")
+                sink["call_clipped"] = True
             sink["distance"] = graph.distance.get(owner(call))
             sink["entry"] = path in graph.entries
             sink["flow_role"] = role
@@ -116,12 +125,31 @@ def analyze(index, files, entries=None):
             steps.append({"file": path, "line": i + 1, "column_byte": call.start_point.column + 1,
                           "operation": "send"})
             for loc in steps:
-                source = analysis.excerpts.get(id(loc), lines[loc["file"]][loc["line"]-1])
-                loc["text"] = scanner.redact(source.strip())[:400]
+                if loc["operation"] == "send":
+                    loc.update(start_byte=call.start_byte, end_byte=call.end_byte, text=sink["snippet"])
+                    continue
+                source = analysis.excerpts.get(id(loc))
+                if source is None:
+                    # A content branch may have reached beyond the outer slice budget.
+                    tree = index.trees[loc["file"]]
+                    source = tree.root_node.text[loc["start_byte"]:loc["end_byte"]].decode("utf8")
+                safe = scanner.redact(source.strip())
+                loc["text"] = safe[:400]
+                loc["clipped"] = len(safe) > 400
             via = [{"file": loc["file"], "line": loc["line"]} for loc in steps if loc["operation"] == "argument"]
             if via:
                 sink["call_sites"] = via
             sink["ast"] = {"steps": steps, "fields": sorted(analysis.fields), "flags": sorted(analysis.flags)}
+            if role == "notification":
+                sink["ast"]["message_parts"] = analysis.message_parts
+            sink["ast"]["indirect"] = analysis.indirect
+            sink["ast"]["parts"] = analysis.parts
+            sink["ast"]["control_flags"] = sorted(analysis.control_flags)
+            sink["ast"]["recording"] = analysis.recording
+            sink["ast"]["form_input"] = analysis.form_input
+            sink["ast"]["subject_fields"] = sorted(analysis.subject_fields)
+            sink["ast"]["subject_proofs"] = sorted(analysis.subject_proofs) if not truncated and "transformation" not in analysis.flags else []
+            sink["ast"]["service_identity"] = any(r["operation"] == "service_identity" for r in steps)
             sink["flow"] = "\n".join([loc["text"] for loc in steps[:-1]] + [sink["snippet"]])
             sink["ast"]["database_fields"] = sorted(analysis.db_fields | proofs)
             sink["ast"]["payload_interpolated"] = sorted(analysis.payload_interpolated)

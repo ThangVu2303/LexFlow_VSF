@@ -31,29 +31,84 @@ def build(files, case, fragments, columns, entries=None):
     return sinks, consent
 
 
+# Fixed categories can be recorded in a trace without user identifiers.
+_STAGES = {
+    "source": {"property", "source", "database", "projection", "session_subject", "form_input",
+               "service_identity", "subject_location", "parameter_source"},
+    "binding": {"iteration", "resolved_key", "unresolved_key", "argument", "binding", "parameter_definition", "callback_input", "return_value"},
+    "transformation": {"join", "map", "flatMap", "concat", "stringify", "interpolation",
+                       "replace", "replaceAll", "toString", "slice", "map_callback", "template",
+                       "trim", "split", "substring", "branch", "toLowerCase", "toUpperCase"},
+    "payload": {"assignment", "outbound_field", "message_part", "payload"},
+    "sink": {"send"},
+}
+_STAGE = {op: key for key, ops in _STAGES.items() for op in ops}
+
+
+def span(row):
+    return row["file"], row.get("start_byte"), row.get("end_byte")
+
+
+def inside_call(sink, row):
+    if row["operation"] == "send":
+        return True
+    if row["file"] != sink["file"] or "call_span" not in sink:
+        return False
+    start, end = sink["call_span"]
+    return ("node_start" in row and "node_end" in row
+            and start <= row["node_start"] and row["node_end"] <= end)
+
+
+def audit(sink):
+    """Map each traced stage to the code that is actually available to the verifier."""
+    refs = {span(f): (i, f) for i, f in enumerate(sink.get("fragments", []), 1)}
+    stages, missing = {}, set()
+    for row in sink.get("ast", {}).get("steps", []):
+        stage = _STAGE.get(row["operation"])
+        if not stage:
+            continue
+        if inside_call(sink, row):
+            if sink.get("call_clipped"):
+                missing.add(stage)
+            ref = "S"
+        else:
+            match = refs.get(span(row))
+            if not match or match[1].get("clipped") or not match[1]["text"].strip():
+                missing.add(stage)
+                continue
+            ref = "F%d" % match[0]
+        link = ref + "/" + row["operation"]
+        links = stages.setdefault(stage, [])
+        if link not in links:
+            links.append(link)
+    return {k: stages[k] for k in _STAGES if k in stages}, sorted(missing)
+
+
+def omitted_spans(sink):
+    """Dropped excerpts can be recovered on a second pass. Clipped ones need review."""
+    visible = {span(row) for row in sink.get("fragments", [])}
+    return {span(row) for row in sink.get("ast", {}).get("steps", [])
+            if row["operation"] in _STAGE and not inside_call(sink, row)} - visible
+
+
 def enrich(sink, files):
     cap = limit("EVIDENCE_MAX_FRAGMENTS", 12, 32)
     ast = sink.get("ast", {})
     if ast:
-        # Avoid attaching unrelated sparse excerpts to a complete syntax tree.
-        sink["fragments"] = []
-        seen = {(s["file"], s["line"], s["text"]) for s in sink["sources"]}
-        source_rows = {(s["file"], s["line"]) for s in sink["sources"]}
-        priority = {"database": 0, "projection": 0, "argument": 0, "interpolation": 1, "binding": 2, "outbound_field": 2, "property": 3,
-                    "template": 4, "map_callback": 5, "source": 6, "assignment": 7}
-        priority.update({"iteration": 4, "branch": 5, "resolved_key": 5})
-        ordered = sorted(ast["steps"], key=lambda r: priority.get(r["operation"], 8))
-        for row in ordered:
-            if row["operation"] == "send" or (row["file"], row["line"]) in source_rows:
-                continue
-            key = (row["file"], row["line"], row["text"])
-            if key not in seen:
-                sink["fragments"].append(row)
-                seen.add(key)
+        # Keep separate statements on the same line, including wrapper signatures.
+        # Reserve space for the bindings before adding optional context.
+        priority = {"assignment": 0, "binding": 0, "parameter_definition": 0,
+                    "argument": 1, "database": 1, "projection": 1, "form_input": 1,
+                    "return_value": 1, "message_part": 1, "session_subject": 1, "service_identity": 1}
+        candidates = {}
+        for row in sorted(ast["steps"], key=lambda x: priority.get(
+                x["operation"], 2 if x["operation"] in _STAGE else 3)):
+            if not inside_call(sink, row) and row["text"]:
+                candidates.setdefault(span(row), row)
+        fragments = list(candidates.values())
+        sink["fragments"] = fragments[:cap]
         if enabled("CONTEXT_EXPANSION_ENABLED") and enabled("AI_SECOND_PASS_ENABLED"):
-            # Keep the next round within this invocation. Prefer missing bindings and database reads.
-            sink["expansion"] = sink["fragments"][cap:3 * cap]
-        sink["fragments"] = sink["fragments"][:cap]
+            sink["expansion"] = fragments[cap:3 * cap]
         return
     sink["fragments"] = sink.get("fragments", [])[:cap]
     if not enabled("CONTEXT_EXPANSION_ENABLED") or not enabled("AI_SECOND_PASS_ENABLED"):

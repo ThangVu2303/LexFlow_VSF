@@ -29,7 +29,7 @@ class HybridRepositoryTests(unittest.TestCase):
             api.assert_not_called()
 
     @unittest.skipUnless(all((repo.LOCAL / f"repo-0{i}.zip").exists() for i in range(1, 4))
-                         and (repo.ROOT / "eval/run-4.csv").exists(), "Local archives and run 4 required")
+                         and all((repo.ROOT / f"eval/run-{n}.csv").exists() for n in (4, 7, 8)), "Local archives and runs 4, 7 and 8 required")
     def test_numbered_run(self):
         reply = {"choices": [{"message": {"content": "[]"}}],
                  "usage": {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.001}}
@@ -42,8 +42,10 @@ class HybridRepositoryTests(unittest.TestCase):
             folder = Path(work) / "eval"
             folder.mkdir()
             shutil.copyfile(repo.ROOT / "eval/run-4.csv", folder / "run-4.csv")
+            shutil.copyfile(repo.ROOT / "eval/run-7.csv", folder / "run-7.csv")
+            shutil.copyfile(repo.ROOT / "eval/run-8.csv", folder / "run-8.csv")
             self.assertEqual(run_eval.main(["--repository"]), 0, stdout.getvalue())
-            path = str(folder / "run-5.csv")
+            path = str(folder / "run-9.csv")
             rows = run_eval.read_csv(path)[1]
             self.assertEqual(len(rows), 12)
             self.assertTrue(all(r["input"] == "repository:" + r["id"] for r in rows))
@@ -51,25 +53,30 @@ class HybridRepositoryTests(unittest.TestCase):
             self.assertEqual(run_eval.grade(path)["total"], 12)
             self.assertEqual(run_eval.grade(path)["trace_mismatch"], [])
             self.assertEqual(run_eval.main(["--score", path]), 0)
-            result = json.loads((folder/"run-5.repository.json").read_text(encoding="utf8"))
+            result = json.loads((folder/"run-9.repository.json").read_text(encoding="utf8"))
             self.assertEqual(result["run_4_correct"]["pass"], 6)
+            self.assertEqual(result["run_7_correct"]["pass"], 10)
+            self.assertEqual(len(result["changes_vs_run_7"]), 12)
+            self.assertEqual(result["run_8_correct"]["pass"], 10)
+            self.assertEqual(len(result["changes_vs_run_8"]), 12)
+            self.assertIn("skipped_no_new_evidence", result["second_pass"])
             self.assertEqual(len(result["coverage"]), 12)
             self.assertEqual(result["metrics"]["trich_dan_dung"]["total"], 10)
             self.assertEqual(len(result["flow_states"]), 12)
             self.assertGreaterEqual(api.call_count, 12)
             self.assertEqual(result["tokens_in"], api.call_count * 10)
             self.assertAlmostEqual(float(result["cost_usd"]), api.call_count * 0.001)
-            trace = (Path(work)/"traces/run-5.jsonl").read_text(encoding="utf8")
+            trace = (Path(work)/"traces/run-9.jsonl").read_text(encoding="utf8")
             self.assertEqual(json.loads(trace.splitlines()[0])["dataset"], "repository")
             self.assertNotIn('"input":', trace)
             self.assertIn('"kind": "decision"', trace)
-            self.assertEqual(json.loads(trace.splitlines()[0])["analysis_version"], 7)
+            self.assertEqual(json.loads(trace.splitlines()[0])["analysis_version"], 10)
             self.assertFalse(run_eval.grade(path)["trace_mismatch"])
 
             rows[0]["error"] = "HTTP 429"
             run_eval.write_csv(path, list(rows[0]), rows)
             self.assertEqual(run_eval.main(["--retry-errors", path]), 0)
-            retry = next(folder.glob("retry-run-5-*.csv"))
+            retry = next(folder.glob("retry-run-9-*.csv"))
             recovered = run_eval.read_csv(str(retry))[1]
             self.assertEqual([r["id"] for r in recovered], [rows[0]["id"]])
             self.assertEqual(recovered[0]["error"], "")

@@ -15,6 +15,7 @@ from classify import parse_json_reply
 from scanner import redact  # noqa: F401  (hàm lọc secret dùng chung: verify.redact)
 from tracing import note
 from analysis import enabled
+from analysis.context import audit, omitted_spans, span
 
 NGUON = {"he_thong", "nguoi_dung_tu_nhap", "khong_ro"}
 
@@ -189,10 +190,62 @@ def linked_profile_fields(sink, pii_columns):
     return list(dict.fromkeys(fields))
 
 
+def proven_contacts(sink, pii_columns):
+    """A free argument alone proves nothing. Require a field projection, a
+    matching personal column and an independently traced outbound component."""
+    ast = sink.get("ast") or {}
+    # Only disregard a control issue if it is absent from the payload itself.
+    controls = set(ast.get("control_flags", [])) - set(ast.get("payload_flags", []))
+    if (sink.get("dich_tu_mo_ta") or sink.get("kind") == "email"
+            or set(ast.get("flags", [])) - {"parameter"} - (controls & {"dynamic_key", "unknown_function"})
+            or ast.get("service_identity") or ast.get("indirect")):
+        return []
+    matches = set()
+    for part in ast.get("parts", []):
+        if (part["form"] or part["request"] or part["indirect"]
+                or set(part["flags"]) != {"parameter"}):
+            continue
+        for field in part["projected"]:
+            if _snake(field) not in {"email", "email_address", "phone", "phone_number",
+                                    "home_phone", "mobile_phone", "so_dien_thoai", "sdt"}:
+                continue
+            cols = [c for c in pii_columns if _snake(c["column"]).replace("_", "") == _snake(field).replace("_", "")]
+            if len(cols) == 1:
+                matches.add(cols[0]["table"] + "." + cols[0]["column"])
+    return sorted(matches)
+
+
 def verify_path_rule(sink: dict, pii_columns: list) -> dict:
     """Chế độ A: sink nhắc tên cột cá nhân, hoặc tên trường trùng từ khoá dữ liệu cá nhân
     → coi là hệ thống gửi dữ liệu cá nhân ra ngoài."""
     ast = sink.get("ast")
+    if ast and not sink.get("dich_tu_mo_ta"):
+        if ast.get("recording") and set(ast["flags"]) <= {"dynamic_key", "download"} and re.search(
+                r"\b(?:inline_data|inlineData)\s*:\s*\{[^{}]*\bdata\s*:", sink.get("snippet", "")):
+            return dict(xac_nhan=True, truong_ca_nhan=["(code) ghi âm cuộc gọi"], nguon="he_thong", subject_link=True)
+        contacts = proven_contacts(sink, pii_columns)
+        if contacts:
+            return dict(xac_nhan=True, truong_ca_nhan=contacts, nguon="he_thong", contact_proof=True)
+        proof = ast.get("subject_proofs")
+        if proof:
+            return dict(xac_nhan=True, truong_ca_nhan=["(code) " + f for f in proof],
+                        nguon="he_thong", subject_link=True)
+        if sink.get("kind") == "ai_nuoc_ngoai" and not ast["flags"]:
+            fields = set(ast["fields"]) - {"SYS", "MODEL", "SYSTEM_PROMPT"}
+            chat = set(ast.get("request_fields", [])) & {"messages", "message", "question", "cau_hoi"}
+            if (re.search(r"\bchat\.sendMessage(?:Stream)?\s*\(", sink.get("snippet", ""))
+                    and fields and all(_snake(f) in {"question", "message", "cau_hoi", "user_input"} for f in fields)):
+                return missing("Chưa xác định nguồn nội dung hội thoại.")
+            typed = re.search(r"\b(?:body|req\.body|request\.body)\.(?:noi_dung|message|question)\b",
+                              sink.get("snippet", ""))
+            if (ast.get("form_input") or chat or typed) and not sink.get("requests") and not (
+                    fields - {"messages", "message", "question", "cau_hoi", "noi_dung"}):
+                return dict(xac_nhan=True, nguon="nguoi_dung_tu_nhap", truong_ca_nhan=[], form_only=True)
+        coords = {"lat", "lng", "lon", "latitude", "longitude"}
+        if (ast.get("fields") and set(ast["fields"]) <= coords and "parameter" in ast["flags"]
+                and not any(s["operation"] == "subject_location" for s in ast.get("steps", []))
+                and not sink.get("requests")):
+            return missing("Chưa biết tọa độ là vị trí cá nhân hay địa điểm tra cứu.")
     if ast and ast.get("payload_fields") and not sink.get("dich_tu_mo_ta"):
         # Only accept a named DB column classified as personal on a clean content branch.
         fields = set(ast["payload_fields"])
@@ -202,7 +255,7 @@ def verify_path_rule(sink: dict, pii_columns: list) -> dict:
     linked = linked_profile_fields(sink, pii_columns)
     if linked and not sink.get("dich_tu_mo_ta"):
         return {"xac_nhan": True, "truong_ca_nhan": linked, "nguon": "he_thong", "linked_profile": True}
-    if ast and set(ast["flags"]) & {"cycle", "limit", "transformation", "dynamic_key", "unknown_function"}:
+    if ast and set(ast["flags"]) & {"cycle", "limit", "transformation", "dynamic_key", "unknown_function", "download"}:
         return apply_email_rule(sink, missing("Cần kiểm tra phép biến đổi hoặc đường truyền chưa phân giải."), pii_columns)
     snippet = " ".join(ast["fields"]) if ast else sink.get("flow", sink.get("snippet", ""))
     if sink.get("kind") == "email" and _recipient(sink) == "co_dinh":
@@ -218,6 +271,8 @@ def verify_path_rule(sink: dict, pii_columns: list) -> dict:
                 found.extend(pii_in_snippet(field[1], pii_columns) or pii_fields_in_code(field[1]))
     found = list(dict.fromkeys(found))
     res = {"xac_nhan": bool(found), "truong_ca_nhan": found, "nguon": "he_thong" if found else "khong_ro"}
+    if ast and not found and set(ast["flags"]) & {"projection_unknown", "unknown_source"}:
+        return apply_email_rule(sink, missing("Cần kiểm tra nguồn hoặc phép chiếu dữ liệu chưa phân giải."), pii_columns)
     if sink.get("dich_tu_mo_ta"):
         return missing("Thiếu lời gọi xác nhận nhà cung cấp trong mã.")
     return apply_email_rule(sink, res, pii_columns)
@@ -270,12 +325,36 @@ def _validate_quotes(sink, raw):
 def evidence_text(sink):
     text = sink.get("snippet", "")
     if sink.get("ast"):
-        text += "\nBước truy vết tĩnh (chỉ đối chiếu): " + " → ".join(
-            "%s:%d %s" % (s["file"], s["line"], s["operation"]) for s in sink["ast"]["steps"] if s["operation"] in ("argument", "binding", "callback_input", "send"))
+        stages, missing_stages = audit(sink)
+        ast = sink["ast"]
+        parts = [{**part, **{k: [v for v in part[k] if re.fullmatch(r"[\w$]{1,64}", v)][:12]
+                              for k in ("fields", "projected")}} for part in ast.get("parts", [])]
+        chain = {"stages": stages, "missing": missing_stages, "flags": ast.get("flags", []),
+                 "payload_flags": ast.get("payload_flags", []), "control_flags": ast.get("control_flags", []),
+                 "parts": parts}
+        text += "\nS là lời gọi trên. F là đoạn trích bên dưới. Đối chiếu từng nguồn theo " \
+                "source → binding → transformation → payload → sink. Chỉ trích mã, không trích chỉ mục."
+        text += "\n" + json.dumps(chain, ensure_ascii=False, separators=(",", ":"))
+        text += "\nXét từng phần riêng. Nội dung tự nhập không phủ định trường cá nhân được ứng dụng ghép thêm. " \
+                "Không coi tên tham số hoặc tên cột đơn lẻ là bằng chứng. Chỉ nối phần có mã chứng minh."
     if sink.get("_gap"):
         text += "\nMắt xích cần kiểm tra lại: " + sink["_gap"]
+    if sink.get("ast", {}).get("form_input"):
+        text += "\nCó dữ liệu từ ô nhập. Kiểm tra xem ứng dụng có ghép hồ sơ cá nhân vào nội dung gửi không."
+    if sink.get("ast", {}).get("subject_fields"):
+        text += "\nCó phép chiếu từ phiên đăng nhập hoặc giao dịch theo chủ thể. Chỉ xét trường thực sự đi vào payload."
+    if sink.get("ast", {}).get("fields") and set(sink["ast"]["fields"]) <= {"latitude", "longitude", "lat", "lng", "lon"}:
+        text += "\nPhân biệt vị trí thiết bị/người dùng với tọa độ địa điểm tra cứu. Kiểm tra nguồn trước khi kết luận."
+    if sink.get("flow_role") == "authentication":
+        text += "\nKiểm tra riêng dữ liệu xác thực, trường chủ thể và dữ liệu người dùng đi kèm."
+    if sink.get("ast", {}).get("service_identity"):
+        text += "\nCó client_email truy từ cấu hình tài khoản dịch vụ. Kiểm tra độc lập các nguồn khác, kể cả trường cùng tên."
     if sink.get("flow_role") == "notification":
         text += "\nĐây là nhánh thông báo. Kiểm tra riêng người nhận, nội dung và các trường đính kèm."
+        for key, part in sink.get("ast", {}).get("message_parts", {}).items():
+            fields = ", ".join(part["fields"][:12]) or "chưa rõ"
+            flags = ", ".join(part["flags"]) or "không"
+            text += f"\n{key} · trường truy được: {fields} · giới hạn: {flags}. Đối chiếu trực tiếp với mã."
     if sink.get("ast", {}).get("payload_fields"):
         text += "\nTrường được truy từ SELECT đến nội dung gửi (đối chiếu với mã): " + ", ".join(sink["ast"]["payload_fields"])
     if sink.get("ast"):
@@ -287,7 +366,8 @@ def evidence_text(sink):
             req["file"], req["line"], ", ".join(req["fields"]), req["text"])
     if sink.get("fragments"):
         text += "\nCác đoạn trích cần kiểm tra liên hệ với lời gọi:\n" + "\n".join(
-            "%s:%d | %s" % (f["file"], f["line"], f["text"]) for f in sink["fragments"])
+            "F%d %s:%d | %s" % (i, f["file"], f["line"], f["text"])
+            for i, f in enumerate(sink["fragments"], 1))
     if sink.get("mo_ta"):
         text += "\nMô tả do người dùng cung cấp (không dùng để trích dẫn): " + sink["mo_ta"]
     if sink.get("dich_tu_mo_ta"):
@@ -374,6 +454,8 @@ def evidence_gap(sink, result):
     reason = reason_code(result)
     if reason in ("invalid_reply", "recipient_unknown", "endpoint_unknown", "unlinked_quotes", "quote_mismatch"):
         return reason
+    if result.get("omitted_stages"):
+        return "incomplete_context"
     ast = sink.get("ast", {})
     flags = set(ast.get("payload_flags", [])) or set(ast.get("flags", []))
     if ast.get("payload_fields"):
@@ -385,35 +467,72 @@ def evidence_gap(sink, result):
 
 
 def targeted_expansion(sink, gap):
+    if gap in ("invalid_reply", "endpoint_unknown", "cycle"):
+        return []
     extra = sink.get("expansion", [])
+    if gap == "incomplete_context":
+        needed = omitted_spans(sink)
+        return [row for row in extra if span(row) in needed and not row.get("clipped")][:12]
     priority = {
-        "parameter": {"argument", "binding", "assignment", "parameter_definition"},
-        "dynamic_key": {"unresolved_key", "resolved_key", "assignment"},
-        "limit": {"iteration", "branch", "return_value", "parameter_definition"},
+        "parameter": {"argument", "binding"},
+        "dynamic_key": {"resolved_key", "binding"},
+        "limit": {"database", "projection", "binding", "outbound_field", "interpolation"},
+        "projection_unknown": {"database", "projection"},
+        "unknown_source": {"database", "projection", "binding", "source"},
+        "quote_mismatch": {"outbound_field", "binding", "projection"},
+        "unlinked_quotes": {"binding", "argument", "return_value"},
         "unknown_function": {"return_value", "parameter_definition", "argument"},
         "field_semantics": {"database", "projection", "interpolation", "map_callback"},
         "recipient_unknown": {"argument", "binding", "property"},
-        "transformation": {"template", "map", "join", "map_callback"},
+        "transformation": {"replace", "replaceAll", "map_callback", "return_value", "reduce"},
     }.get(gap, {"database", "projection", "argument", "outbound_field", "property"})
-    seen = {(x.get("file"), x.get("line"), x["text"]) for x in sink.get("sources", []) + sink.get("fragments", [])}
+    # Compare the code the model can actually see, after redaction. A different
+    # location or another AST operation on the same excerpt adds no new code.
+    visible = evidence_text(sink)
+    seen = {" ".join(line.split()) for line in visible.splitlines()}
+    seen.update(" ".join(redact(x["text"]).split()) for key in ("sources", "fragments", "requests")
+                for x in sink.get(key, []))
     rows = []
-    for x in sorted(extra, key=lambda r: r.get("operation") not in priority):
-        key = (x.get("file"), x.get("line"), x["text"])
-        if key not in seen:
-            rows.append(x)
-            seen.add(key)
+    for x in extra:
+        op = x.get("operation")
+        code = " ".join(redact(x["text"]).split())
+        if not code or code in seen or not re.search(r"\w", code.replace("[REDACTED]", "")):
+            continue
+        if gap == "transformation" and op == "return_value" and not re.search(
+                r"\b\w*(?:replace|reduce|mask|redact|hash|sanitize|encrypt|anonym)\w*\s*\(", code, re.I):
+            continue
+        if op not in priority:
+            # Regex fallback supplies definitions without AST operation tags.
+            definition = re.search(r"\b(?:const|let|var|function)\s+([\w$]+)", code)
+            if op or not definition or not re.search(r"\b" + re.escape(definition[1]) + r"\b", visible):
+                continue
+        rows.append(x)
+        seen.add(code)
     return rows[:12]
 
 
+def _checked_verify(sink, pii_columns):
+    stages, omitted = audit(sink)
+    result = _verify_once(sink, pii_columns)
+    result.update(evidence_stages=list(stages), omitted_stages=omitted)
+    # Neither a negative nor a text-only answer excludes another, hidden source.
+    if omitted and not (result.get("xac_nhan") and result.get("nguon") == "he_thong") and not result.get("thieu_bang_chung"):
+        result.update(missing("Thiếu đoạn mã trong chuỗi bằng chứng gửi xác minh."))
+    return result
+
+
 def verify_path_llm(sink, pii_columns):
-    first = _verify_once(sink, pii_columns)
+    first = _checked_verify(sink, pii_columns)
     gap = evidence_gap(sink, first)
-    extra = targeted_expansion(sink, gap) if gap else []
-    if not gap or not extra or not enabled("AI_SECOND_PASS_ENABLED"):
+    if not gap or not enabled("AI_SECOND_PASS_ENABLED"):
         return first
-    note("V4: kiểm chứng bổ sung với %d đoạn mã mới" % len(extra))
+    extra = targeted_expansion(sink, gap)
+    if not extra:
+        first["retry_skipped"] = "no_relevant_evidence"
+        return first
+    note("V10: kiểm chứng bổ sung với %d đoạn mã mới" % len(extra))
     expanded = dict(sink, _expanded=True, _gap=gap, fragments=sink.get("fragments", []) + extra)
-    second = _verify_once(expanded, pii_columns)
+    second = _checked_verify(expanded, pii_columns)
     if second.get("thieu_bang_chung") and first.get("trich_dan"):
         second["trich_dan"] = first["trich_dan"] + second.get("trich_dan", [])
         second["evidence_status"] = "PARTIAL"
