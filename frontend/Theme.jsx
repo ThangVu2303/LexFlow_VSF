@@ -145,6 +145,15 @@ button:disabled { opacity: .68; cursor: not-allowed; }
 .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-block: 1px solid var(--edge); padding-block: 12px; }
 .metrics dd { font-size: 1.55rem; color: var(--primary); font-weight: 700; }
 .metrics dt { font-size: .88rem; color: var(--muted); }
+.coverage { padding: 12px 0; overflow-wrap: anywhere; }
+.coverage dl { margin: 8px 0; }
+.coverage dl > div { border-top: 1px solid var(--edge); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; padding: 7px 0; }
+.coverage dt { font-weight: 600; }
+.coverage dd { margin: 0; color: var(--muted); }
+.code-view details { margin-top: 16px; color: inherit; }
+.code-view details summary { color: inherit; }
+.code-view details div { margin-top: 14px; overflow-wrap: anywhere; }
+.code-view details div pre { margin-top: 4px; }
 details { border-block-start: 1px solid var(--edge); }
 summary { min-height: 44px; padding-block: 10px; font-weight: 700; overflow-wrap: anywhere; }
 details > :last-child:not(summary) { margin-bottom: 12px; }

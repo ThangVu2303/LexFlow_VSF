@@ -24,14 +24,18 @@ import scanner
 import tracing
 import tools
 import verify
+from analysis import ai_extractor, coverage
+from analysis import limit
 from tools import MAX_STEPS, apply_rules, classify_columns, draft_dpia, verify_paths
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMO_DIR = os.environ.get("LEXFLOW_DEMO_DIR") or os.path.join(ROOT, "data", "demo_repos")
 
-MAX_ZIP_BYTES = 20 * 1024 * 1024        # file .zip tải lên / tải từ GitHub
-MAX_ZIP_MEMBERS = 5000                  # số mục tối đa trong zip
-MAX_ZIP_TOTAL = 60 * 1024 * 1024        # tổng số byte được đọc ra từ zip
+MIB = 1024 * 1024
+MAX_ZIP_BYTES = limit("LEXFLOW_MAX_ZIP_MB", 500, 500) * MIB
+MAX_GITHUB_BYTES = 20 * MIB             # giới hạn tải từ GitHub độc lập với tệp người dùng chọn
+MAX_ZIP_MEMBERS = 200_000
+MAX_ZIP_TOTAL = 1024 * MIB              # tổng số byte mã nguồn đọc ra sau khi lọc
 SESSION_TTL = 60 * 60                   # giây
 MAX_SESSIONS = 100
 GITHUB_TIMEOUT = 30
@@ -87,15 +91,22 @@ def _get(sid):
 
 # ---------------------------------------------------------------- nguồn: zip, GitHub, repo demo
 
-def files_from_zip(data: bytes) -> dict:
-    """Đọc mã nguồn trong file .zip NGAY TRONG BỘ NHỚ (không giải nén ra đĩa), cùng bộ lọc với scanner.load_repo.
-    Không tin kích thước khai trong zip: mỗi file đọc tối đa MAX_BYTES+1 byte, có trần số mục và tổng byte."""
-    if len(data) > MAX_ZIP_BYTES:
-        raise ServiceError(413, "qua_lon", "File zip lớn hơn %d MB." % (MAX_ZIP_BYTES // (1024 * 1024)))
+def files_from_zip(data, *, max_bytes=None) -> dict:
+    """Đọc từ bytes hoặc tệp ZIP tạm có thể seek, không giải nén ra đĩa."""
+    if max_bytes is None:
+        max_bytes = MAX_ZIP_BYTES
+    archive = io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data
+    if archive.seek(0, io.SEEK_END) > max_bytes:
+        raise ServiceError(413, "qua_lon", "Tệp ZIP vượt quá %d MB." % (max_bytes // MIB))
+    archive.seek(0)
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
+        with zipfile.ZipFile(archive) as zf:
+            return _read_zip_sources(zf)
     except zipfile.BadZipFile:
         raise bad("File tải lên không phải file .zip hợp lệ.")
+
+
+def _read_zip_sources(zf):
     infos = zf.infolist()
     if len(infos) > MAX_ZIP_MEMBERS:
         raise ServiceError(413, "qua_lon", "File zip có quá nhiều mục (> %d)." % MAX_ZIP_MEMBERS)
@@ -110,23 +121,23 @@ def files_from_zip(data: bytes) -> dict:
         names.append((info, parts))
     # Zip của GitHub (và nhiều zip nén cả thư mục) có đúng một thư mục gốc: bỏ nó đi.
     tops = {parts[0] for _, parts in names}
-    strip = 1 if len(tops) == 1 and all(len(parts) > 1 for _, parts in names) else 0
-    out, total = {}, 0
+    strip = int(len(tops) == 1 and next(iter(tops)).lower() not in scanner.SKIP_DIRS
+                and all(len(parts) > 1 for _, parts in names))
+    out, total = scanner.Inventory(), 0
     for info, parts in names:
-        parts = parts[strip:]
-        if any(p in scanner.SKIP_DIRS for p in parts[:-1]):
+        path = "/".join(parts[strip:])
+        if path in out:
+            out.skip("duplicate", path)
             continue
-        fname = parts[-1]
-        if not fname.endswith(scanner.EXTS) or fname in ("package-lock.json", "pnpm-lock.yaml", "yarn.lock"):
+        if info.flag_bits & 1:
+            out.skip("unreadable", path)
             continue
-        with zf.open(info) as f:
-            raw = f.read(scanner.MAX_BYTES + 1)
-        total += len(raw)
-        if total > MAX_ZIP_TOTAL:
-            raise ServiceError(413, "qua_lon", "Nội dung giải nén vượt %d MB." % (MAX_ZIP_TOTAL // (1024 * 1024)))
-        if len(raw) > scanner.MAX_BYTES:
-            continue
-        out["/".join(parts)] = raw.decode("utf-8", errors="replace")
+        try:
+            total += out.read_file(path, info.file_size, lambda: zf.open(info), scanner.MAX_BYTES, MAX_ZIP_TOTAL - total)
+        except OverflowError:
+            raise ServiceError(413, "qua_lon", "Mã nguồn sau khi lọc vượt %d MB." % (MAX_ZIP_TOTAL // MIB))
+        except NotImplementedError:
+            out.skip("unreadable", path)
     return out
 
 
@@ -149,14 +160,14 @@ def fetch_github_zip(url: str):
     req = urllib.request.Request(zurl, headers={"User-Agent": "ship-hop-phap-demo"})
     try:
         with opener.open(req, timeout=GITHUB_TIMEOUT) as r:
-            data = r.read(MAX_ZIP_BYTES + 1)
+            data = r.read(MAX_GITHUB_BYTES + 1)
     except urllib.error.HTTPError as e:
         e.close()
         raise ServiceError(404, "khong_thay", "Không tải được repo (HTTP %d). Repo phải công khai." % e.code)
     except (urllib.error.URLError, OSError) as e:
         raise ServiceError(404, "khong_thay", "Không kết nối được GitHub (%s)." % getattr(e, "reason", e))
-    if len(data) > MAX_ZIP_BYTES:
-        raise ServiceError(413, "qua_lon", "Repo lớn hơn %d MB." % (MAX_ZIP_BYTES // (1024 * 1024)))
+    if len(data) > MAX_GITHUB_BYTES:
+        raise ServiceError(413, "qua_lon", "Repo GitHub lớn hơn %d MB. Hãy tải ZIP lên trực tiếp." % (MAX_GITHUB_BYTES // MIB))
     return data, "%s/%s" % (owner, repo)
 
 
@@ -189,10 +200,18 @@ def preview(ctx: dict, mode: str) -> dict:
                 "khong_gui": "Chế độ rule: không gọi model, không gửi gì ra ngoài."}
     mo_ta = scanner.redact((ctx["case"].get("mo_ta") or "")[:400])
     cols = ["%s.%s (tên cột)" % (c["table"], c["column"]) for c in ctx["columns"]]
+    # Verification may rank again after classification. Only pre-disclosed
+    # snippets may be sent, even when that ranking changes.
+    selected = [item[2] for item in tools.rank_sinks(ctx["sinks"], ctx["columns"])
+                if not (item[2].get("generic") and item[2]["ast"]["flags"] and not ai_extractor.review(item[2]))][:MAX_STEPS]
+    selected_ids = {id(s) for s in selected}
+    for sink in ctx["sinks"]:
+        sink["_preview_allowed"] = id(sink) in selected_ids
     snippets = [{"file": s["file"], "tu_dong": s["tu_dong"], "den_dong": s["den_dong"],
                  "dong_lien_quan": s.get("dong_lien_quan") or [], "qua_ham": s.get("qua_ham"),
                  "bo_sung_neu_thieu": s.get("expansion", []),
-                 "text": verify.evidence_text(s)} for s in ctx["sinks"][:MAX_STEPS]]
+                 "text": ai_extractor.prompt(s) if ai_extractor.review(s) else verify.evidence_text(s)}
+                for s in selected]
     return {
         "model_phan_loai": {"model": ai.MODEL_NAME or None,
                             "noi_dung": (["mô tả app (đã lọc secret): " + mo_ta] if mo_ta else []) + cols}
@@ -234,11 +253,13 @@ def _business_fields(body):
 
 # ---------------------------------------------------------------- các bước
 
-def scan(body: dict) -> dict:
+def scan(body: dict, *, zip_data=None) -> dict:
     """POST /api/scan — quét tĩnh, không gọi model."""
     if not isinstance(body, dict):
         raise bad("Thân request phải là JSON object.")
     sources = [k for k in ("demo_repo", "case", "zip_base64", "github_url") if body.get(k) not in (None, "")]
+    if zip_data is not None:
+        sources.append("zip")
     if len(sources) != 1:
         raise bad("Gửi đúng một nguồn: demo_repo, case, zip_base64 hoặc github_url.")
     src = sources[0]
@@ -259,38 +280,43 @@ def scan(body: dict) -> dict:
             if not _SAFE_ID.match(rid) or not os.path.isdir(path):
                 raise ServiceError(404, "khong_thay", "Không có repo demo %r." % rid)
             files, name = scanner.load_repo(path), rid
-        elif src == "zip_base64":
-            try:
-                raw = base64.b64decode(body["zip_base64"], validate=True)
-            except (binascii.Error, ValueError, TypeError):
-                raise bad("zip_base64 không phải base64 hợp lệ.")
+        elif src in ("zip", "zip_base64"):
+            if src == "zip_base64":
+                try:
+                    zip_data = base64.b64decode(body["zip_base64"], validate=True)
+                except (binascii.Error, ValueError, TypeError):
+                    raise bad("zip_base64 không phải base64 hợp lệ.")
             name = os.path.splitext(os.path.basename(str(body.get("ten_file") or "upload.zip")))[0] or "upload"
-            files = files_from_zip(raw)
+            files = files_from_zip(zip_data)
         else:
             raw, name = fetch_github_zip(body["github_url"])
-            files = files_from_zip(raw)
+            files = files_from_zip(raw, max_bytes=MAX_GITHUB_BYTES)
         if not files:
-            raise bad("Không thấy file mã nguồn nào đọc được (.ts, .tsx, .js, .sql…).")
+            raise bad("Không có tệp mã nguồn đọc được sau khi lọc. Kiểm tra định dạng, kích thước và thư mục trong ZIP.")
         ctx = tools.repo_context(files, name)
         case = ctx["case"]
         nguon = {"loai": src, "ten": name}
     case.update(biz)
     if src == "case":
         ctx = tools._context(case, files, columns, fragments=True)
+    count = len(ctx.pop("files"))
     sid = _new_session({"ctx": ctx, "mode": mode, "nguon": nguon, "buoc": "da_quet"})
-    warn = []
+    warn = coverage.warnings(ctx["coverage"])
     if mode != "rule" and len(ctx["sinks"]) > MAX_STEPS:
-        warn.append("Repo có %d lời gọi ra ngoài, chỉ %d lời gọi đầu được gửi model kiểm chứng."
+        warn.append("Repo có %d lời gọi ra ngoài, tối đa %d đoạn mã được chọn để kiểm chứng."
                     % (len(ctx["sinks"]), MAX_STEPS))
     c = ctx["consent"]
+    calls = [s for s in ctx["sinks"] if not s.get("candidate")]
     return {
+        "coverage": ctx["coverage"],
+        "candidates": [{"file": s["file"], "line": s["line"]} for s in ctx["sinks"] if s.get("candidate")],
         "session_id": sid, "nguon": nguon, "che_do": mode, "mo_ta": case.get("mo_ta") or "",
-        "thong_ke": {"so_file": len(ctx["files"]), "so_cot": len(ctx["columns"]), "so_loi_goi_ra_ngoai": len(ctx["sinks"])},
+        "thong_ke": {"so_file": count, "so_cot": len(ctx["columns"]), "so_loi_goi_ra_ngoai": len(calls)},
         "cot": [{"table": x["table"], "column": x["column"], "file": x.get("file"), "line": x.get("line")}
                 for x in ctx["columns"]],
         "loi_goi_ra_ngoai": [{"file": s["file"], "line": s["line"], "loai": s["kind"], "dich": s["endpoint"],
                               "dich_tu_mo_ta": s.get("dich_tu_mo_ta", False),
-                              "dong": s.get("dong", "")} for s in ctx["sinks"]],
+                              "dong": s.get("dong", ""), "ir": s.get("ir")} for s in calls],
         "dong_y": {"bang": c["bang_consent"], "thieu_pham_vi": c["thieu_pham_vi"], "du_3_truong": c["du_3_truong"],
                    "tich_san": c["tich_san"], "im_lang_dong_y": c["im_lang_dong_y"]},
         "se_gui_ra_ngoai": preview(ctx, mode),
@@ -320,12 +346,12 @@ def _result(sid, s, usage):
         f["ten"] = report.TEN[k]
         f["can_cu"] = [{"ma": code, "noi_dung": legal.cite(code)} for code in f["can_cu"]]
         ket_qua[k] = f
-    warn = []
+    warn = coverage.warnings(ctx["coverage"])
     if s["mode"] != "rule" and len(ctx["sinks"]) > MAX_STEPS:
-        warn.append("Repo có %d lời gọi ra ngoài, mới kiểm %d lời gọi đầu." % (len(ctx["sinks"]), MAX_STEPS))
+        warn.append("Repo có %d lời gọi ra ngoài, giới hạn %d yêu cầu kiểm chứng AI." % (len(ctx["sinks"]), MAX_STEPS))
     text = report.render(findings, s["sent"], message=" ".join(warn), mo_ta=ctx["case"].get("mo_ta") or "",
                          mode=s["mode"])
-    return {"session_id": sid, "che_do": s["mode"], "ket_qua": ket_qua, "da_gui_ra_ngoai": s["sent"],
+    return {"session_id": sid, "coverage": ctx["coverage"], "che_do": s["mode"], "ket_qua": ket_qua, "da_gui_ra_ngoai": s["sent"],
             "thieu_thong_tin": _missing(ctx["case"]), "canh_bao": warn, "luu_y": report.DISCLAIMER,
             "bao_cao_text": text.rsplit("\n```json", 1)[0].rstrip(), "su_dung": usage}
 
@@ -420,4 +446,5 @@ def health() -> dict:
 
 
 def options() -> dict:
-    return {"loai_hinh": [{"ma": k, "ten": v} for k, v in LOAI_HINH.items()]}
+    return {"loai_hinh": [{"ma": k, "ten": v} for k, v in LOAI_HINH.items()],
+            "max_zip_mb": MAX_ZIP_BYTES // MIB}

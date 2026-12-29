@@ -19,7 +19,9 @@ import mimetypes
 import os
 import re
 import sys
+import tempfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import unquote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import service  # noqa: E402
@@ -33,7 +35,9 @@ def _default_web_dir():
 _env_web = (os.environ.get("LEXFLOW_WEB_DIR") or "").strip()
 WEB_DIR = (_env_web if os.path.isabs(_env_web) else os.path.join(ROOT, _env_web)) if _env_web else _default_web_dir()
 MAX_STATIC = 10 * 1024 * 1024
-MAX_BODY = 28 * 1024 * 1024   # zip 20 MB sau base64 (×4/3) ≈ 26,7 MB + phần JSON còn lại
+MAX_BODY = 28 * service.MIB
+# Keep the JSON API compatible with clients sending ZIPs encoded in base64.
+MAX_SCAN_BODY = max(MAX_BODY, 4 * ((service.MAX_ZIP_BYTES + 2) // 3) + service.MIB)
 _LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$")
 _SESSION = re.compile(r"^/api/sessions/([0-9a-f]{32})(/(analyze|business|confirm))?$")
 
@@ -63,17 +67,36 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, status, code, message, **extra):
         self._send(status, dict({"loi": code, "thong_bao": message}, **extra))
 
-    def _body(self):
+    def _body_length(self, max_bytes):
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             raise service.bad("Content-Length không hợp lệ.")
-        if n > MAX_BODY:   # chặn trước khi đọc
-            raise service.ServiceError(413, "qua_lon", "Thân request lớn hơn %d MB." % (MAX_BODY // (1024 * 1024)))
-        if n == 0:
+        if n < 0:
+            raise service.bad("Content-Length không hợp lệ.")
+        if n > max_bytes:
+            raise service.ServiceError(413, "qua_lon", "Dữ liệu tải lên vượt quá %d MB." % (max_bytes // service.MIB))
+        return n
+
+    def _scan_zip(self, options):
+        remaining = self._body_length(service.MAX_ZIP_BYTES)
+        # Keep only one chunk in memory. The OS removes the archive on close,
+        # including when validation or analysis fails.
+        with tempfile.TemporaryFile() as archive:
+            while remaining:
+                chunk = self.rfile.read(min(remaining, service.MIB))
+                if not chunk:
+                    raise service.bad("Tệp ZIP tải lên chưa đầy đủ. Hãy thử lại.")
+                archive.write(chunk)
+                remaining -= len(chunk)
+            return service.scan(options, zip_data=archive)
+
+    def _body(self, max_bytes=MAX_BODY):
+        raw = self.rfile.read(self._body_length(max_bytes))
+        if not raw:
             return {}
         try:
-            return json.loads(self.rfile.read(n).decode("utf-8"))
+            return json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             raise service.bad("Thân request không phải JSON UTF-8 hợp lệ.")
 
@@ -107,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", origin)
         self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-LexFlow-Options")
         self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -159,9 +182,15 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
 
         def handle():
-            body = self._body()
             if path == "/api/scan":
-                return 201, service.scan(body)
+                if self.headers.get_content_type() == "application/zip":
+                    try:
+                        options = json.loads(unquote(self.headers.get("X-LexFlow-Options", "{}")))
+                    except ValueError:
+                        raise service.bad("Tùy chọn quét ZIP không hợp lệ.")
+                    return 201, self._scan_zip(options)
+                return 201, service.scan(self._body(MAX_SCAN_BODY))
+            body = self._body()
             if path == "/api/ask":
                 return 200, service.ask(body)
             m = _SESSION.match(path)

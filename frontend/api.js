@@ -27,14 +27,25 @@ const steps = [
   ["Đối chiếu quy tắc", "Tổng hợp kết luận và căn cứ cho C1, C2, C3."],
 ];
 async function request(path, body) {
-  const options =
-    body === undefined
-      ? undefined
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        };
+  let options;
+  if (body?.zipFile) {
+    // Stream the File directly instead of copying the whole archive into a base64 string.
+    const { zipFile, ...metadata } = body;
+    options = {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/zip",
+        "X-LexFlow-Options": encodeURIComponent(JSON.stringify(metadata)),
+      },
+      body: zipFile,
+    };
+  } else if (body !== undefined) {
+    options = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    };
+  }
   let response;
   try {
     response = await fetch(path, options);
@@ -53,7 +64,7 @@ function businessFields(entity, subjects) {
   };
 }
 
-async function sourcePayload(kind, form) {
+function sourcePayload(kind, form, maxZipMB) {
   switch (kind) {
     case "demo":
       return { demo_repo: form.elements.namedItem("demo").value };
@@ -72,16 +83,10 @@ async function sourcePayload(kind, form) {
     }
     case "zip": {
       const file = form.elements.namedItem("zip").files[0];
-      if (!file || !/\.zip$/i.test(file.name) || file.size > 20 * 1024 * 1024) {
-        throw new Error("Chọn một tệp ZIP có dung lượng tối đa 20 MB.");
+      if (!file || !/\.zip$/i.test(file.name) || file.size > maxZipMB * 1024 * 1024) {
+        throw new Error(`Chọn một tệp ZIP có dung lượng tối đa ${maxZipMB} MB.`);
       }
-      const encoded = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.onerror = () => reject(new Error("Không đọc được tệp ZIP."));
-        reader.readAsDataURL(file);
-      });
-      return { zip_base64: encoded, ten_file: file.name };
+      return { zipFile: file, ten_file: file.name };
     }
   }
 }

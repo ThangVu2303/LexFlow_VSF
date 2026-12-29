@@ -160,3 +160,28 @@ def analyze(index, files, entries=None):
             sink["ast"]["request_fields"] = sorted(analysis.request_fields)
             sink["ast"]["recipient_fields"] = sorted(analysis.recipient_fields)
             yield sink
+
+
+def reaching_writes(relations, path, scope, name, start, end, member=None):
+    """Resolve IR writes visible at a use. Never pick one branch of a conditional."""
+    current, uncertain = {}, False
+    for write in relations.writes.get((path, scope, name), ()):
+        n = write.statement
+        if n.start_byte < start or n.end_byte > end or member is not None and member != write.member:
+            continue
+        parent = n.parent
+        conditional = False
+        while parent and parent != scope:
+            if parent.type in {"if_statement", "if_expression", "else_clause", "conditional_expression",
+                               "for_statement", "while_statement", "switch_section", "case_clause",
+                               "for_in_statement", "catch_clause", "match_arm", "binary_expression",
+                               "boolean_operator", "conditional_statement"}:
+                conditional = True
+                break
+            parent = parent.parent
+        if not write.append and not conditional:
+            current[write.member] = []
+        uncertain |= conditional
+        current.setdefault(write.member, []).append(write)
+    return sorted((w for group in current.values() for w in group),
+                  key=lambda w: w.statement.start_byte), uncertain

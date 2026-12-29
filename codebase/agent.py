@@ -89,9 +89,10 @@ def _pipeline(ctx, mode):
     capped = len(paths) < len(sinks)
     findings = apply_rules(case, labels, paths, ctx["consent"])
     sent = _sent_list(mode, ctx, paths)
-    msg = ""
+    from analysis.coverage import warnings
+    msg = " ".join(warnings(ctx.get("coverage", {})))
     if capped:
-        msg = "Lưu ý: repo có %d lời gọi ra ngoài, đã kiểm %d theo mức liên quan." % (len(sinks), len(paths))
+        msg += " Lưu ý: repo có %d lời gọi ra ngoài, đã kiểm %d theo mức liên quan." % (len(sinks), len(paths))
     if case.get("loai_hinh") in (None, "khong_ro") or case.get("so_chu_the_luy_ke") is None:
         msg += (" " if msg else "") + ("Chưa biết loại hình doanh nghiệp / số chủ thể lũy kế: hãy xác nhận để chốt C3.")
     _LAST.clear()

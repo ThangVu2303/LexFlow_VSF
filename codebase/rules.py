@@ -129,7 +129,7 @@ def _sink_evidence(paths):
     for p in paths:
         s = p.get("sink") or {}
         ev.append({"file": s.get("file"), "line": s.get("line"), "snippet": s.get("dong") or s.get("endpoint"),
-                   "dich": s.get("endpoint"), "qua_ham": s.get("via", []),
+                   "dich": s.get("endpoint"), "gaps": s.get("ir", {}).get("gaps", []), "qua_ham": s.get("via", []),
                    "dich_tu_mo_ta": s.get("dich_tu_mo_ta", False),
                    "suy_luan_ngu_canh": p.get("context_inferred", False),
                    "evidence_status": p.get("evidence_status"), "data_flow": s.get("ast", {}).get("steps", []),
@@ -148,7 +148,8 @@ def evaluate_c1(paths):
         key = (sink.get("endpoint_id") or sink.get("endpoint"), sink.get("flow_role", "primary"))
         groups.setdefault(key, []).append(path)
     flows = []
-    active = []
+    # Endpoint grouping must not undo evidence ranking in the detail view.
+    active = [p for p in paths if not p.get("resolved_by_caller")]
     for (endpoint, role), members in groups.items():
         # A verified invocation never clears an unresolved sibling at the same endpoint.
         calls = []
@@ -157,7 +158,6 @@ def evaluate_c1(paths):
             calls.append({"sink_id": (member.get("sink") or {}).get("sink_id"),
                           "trang_thai": finding["trang_thai"], "review_type": finding.get("review_type")})
         verdict = _c1_verdict(members)
-        active.extend(members)
         flows.append({
             "calls": calls,
             "endpoint_id": endpoint, "role": role, "trang_thai": verdict["trang_thai"],
@@ -190,6 +190,12 @@ def _c1_verdict(paths):
                   if all(p.get("sink", {}).get("dich_tu_mo_ta") for p in system) else "")
         if any(p.get("context_inferred") for p in system):
             caveat += " Loại nội dung tệp dựa trên mô tả và tham số định dạng. Cần kiểm tra liên kết hàm trong mã đầy đủ."
+        if any(p.get("sink", {}).get("generic") for p in system):
+            pending = [p for p in active if p.get("thieu_bang_chung")]
+            return _finding("KICH_HOAT", C1_KICH_HOAT,
+                            "Có luồng đưa dữ liệu cá nhân vào lời gọi dịch vụ ngoài ứng dụng. "
+                            "Cần xác nhận bên nhận, nơi xử lý và nghĩa vụ áp dụng trước khi kết luận vi phạm.",
+                            _sink_evidence(system + pending), next_action="confirm_destination")
         return _finding("KICH_HOAT", C1_KICH_HOAT,
                         "App tự gửi dữ liệu cá nhân sang dịch vụ ngoài lãnh thổ Việt Nam: nghĩa vụ lập hồ sơ đánh giá tác động chuyển dữ liệu xuyên biên giới đã phát sinh." + caveat,
                         _sink_evidence(system), han_chot=HAN_CHOT_C1, muc_phat=_penalty("C1"))
@@ -199,8 +205,14 @@ def _c1_verdict(paths):
     if unresolved:
         gaps = list(dict.fromkeys(str(p.get("thieu_bang_chung") or "Chưa xác định được nguồn dữ liệu.")
                                   for p in unresolved))
+        if any("identity_document" in p.get("sink", {}).get("ir", {}).get("fields", []) for p in unresolved):
+            return _finding("CAN_NGUOI_XAC_NHAN", [],
+                            "Tìm thấy luồng xử lý ảnh giấy tờ định danh. Xác nhận dịch vụ đã sử dụng, "
+                            "đích sau proxy và nơi xử lý. Chưa thể kết luận đã chuyển dữ liệu xuyên biên giới.",
+                            _sink_evidence(unresolved), review_type="technical", thieu_bang_chung=True,
+                            next_action="confirm_destination")
         return _finding("CAN_LUAT_SU", [],
-                        "Cần bổ sung mã nguồn trước khi đánh giá pháp lý. " + " ".join(gaps),
+                        " ".join(gaps),
                         _sink_evidence(unresolved), thieu_bang_chung=True, review_type="technical",
                         next_action="collect_evidence", evidence_scope="incomplete")
     if other:
@@ -233,6 +245,27 @@ def evaluate_c2(labels, consent):
                         "Cách xin đồng ý không hợp lệ: " + " và ".join(why) + ".",
                         [{"file": l["file"], "line": l["line"], "snippet": l["snippet"]} for l in silence + prechecked],
                         muc_phat=_penalty(*((["C2_NANG"] if silence else []) + (["C2_NANG_TICH_SAN"] if prechecked else []))))
+    evidence = consent.get("evidence", [])
+    purposes = consent.get("purposes") or []
+    bases = consent.get("bases") or []
+    issues = consent.get("scope_review") or []
+    processing = personal or consent.get("has_processing") or consent.get("personal_flow") or consent.get("observed") or issues or bases
+    if processing and (issues or bases or consent.get("repository") and (
+            not consent.get("du_3_truong") or consent.get("has_processing") or consent.get("thieu_pham_vi")
+            or consent.get("personal_flow") and not consent.get("observed"))):
+        detail = ("Mục đích cần kiểm tra gồm " + ", ".join(purposes) + ". " if purposes else "")
+        if bases:
+            detail += "Mã khai báo căn cứ " + ", ".join(bases) + ". Cần xác nhận phạm vi áp dụng thực tế. "
+        if not consent.get("bang_consent"):
+            detail += "Chưa thấy nhật ký đồng ý trong phạm vi quét. "
+        elif not consent.get("du_3_truong"):
+            detail += "Chưa xác định đủ chủ thể, thời điểm và nội dung đồng ý. "
+        else:
+            detail += "Cần đối chiếu nhật ký với chủ thể, mục đích và trạng thái rút lại. "
+        return _finding("CAN_NGUOI_XAC_NHAN", [], detail +
+                        "Xác nhận căn cứ xử lý cho từng mục đích và nơi lưu bằng chứng nếu dựa vào sự đồng ý.",
+                        (issues + consent.get("thieu_pham_vi", []) + evidence)[:10],
+                        purposes=purposes, declared_bases=bases, next_action="confirm_basis")
     if personal and consent.get("thieu_pham_vi"):
         return _finding("KICH_HOAT", C2_KICH_HOAT,
                         "Có bảng đồng ý đủ trường nhưng chưa thấy bằng chứng khớp chủ thể và mục đích của luồng xử lý.",
@@ -242,15 +275,15 @@ def evaluate_c2(labels, consent):
         why = ("Bảng %s thiếu trường để chứng minh sự đồng ý (người dùng · thời điểm · phiên bản chính sách)." % table
                if table else "Không thấy bảng lưu nhật ký đồng ý.")
         return _finding("KICH_HOAT", C2_KICH_HOAT,
-                        "App xử lý dữ liệu cá nhân nhưng chưa lưu được bằng chứng đồng ý. " + why,
-                        _col_evidence(personal[:5]), muc_phat=_penalty("C2"))
+                        "Chưa thấy đủ bằng chứng đồng ý trong dữ liệu được cung cấp. " + why,
+                        evidence)
     if consent.get("du_3_truong"):
-        why = "Có bảng nhật ký đồng ý đủ 3 trường."
+        why = "Có cấu trúc lưu chủ thể, thời điểm và nội dung đồng ý. Cần đối chiếu bản ghi thực tế."
     elif any(l["nhom"] == "khong_ro" for l in labels):
         why = "Chưa xác định được cột nào là dữ liệu cá nhân (có cột chưa phân loại được) — xem C3."
     else:
         why = "Không thấy cột dữ liệu cá nhân."
-    return _finding("KHONG_KICH_HOAT", [], why)
+    return _finding("KHONG_KICH_HOAT", [], why, evidence)
 
 
 FREE_TEXT_NOTE = ("Cột chữ tự do (%s) có thể chứa dữ liệu nhạy cảm do người dùng tự nhập; hệ thống không đọc nội dung, "
@@ -269,5 +302,18 @@ def _free_text_note(c3, labels):
 
 
 def evaluate(case: dict, labels: list, paths: list, consent: dict) -> dict:
-    return {"C1": evaluate_c1(paths), "C2": evaluate_c2(labels, consent),
-            "C3": _free_text_note(evaluate_c3(case, labels), labels)}
+    if consent.get("repository"):
+        consent = dict(consent, personal_flow=any(p.get("truong_ca_nhan") for p in paths))
+    findings = {"C1": evaluate_c1(paths), "C2": evaluate_c2(labels, consent),
+                "C3": _free_text_note(evaluate_c3(case, labels), labels)}
+    coverage = case.get("coverage", {})
+    config_only = bool(coverage.get("loaded")) and set(coverage["methods"]) <= {"config", "schema"}
+    if coverage.get("gaps") or coverage.get("methods", {}).get("generic") or config_only:
+        for finding in findings.values():
+            finding["evidence_scope"] = "partial"
+        c1 = findings["C1"]
+        if (coverage.get("gaps") or config_only) and c1["trang_thai"] == "KHONG_KICH_HOAT":
+            c1.update(trang_thai="CAN_LUAT_SU", review_type="technical", next_action="collect_evidence",
+                      thieu_bang_chung=True, giai_thich="Chưa đủ phạm vi quét để loại trừ luồng gửi dữ liệu. "
+                      "Kiểm tra các tệp bị bỏ qua hoặc chưa phân tích được.")
+    return findings

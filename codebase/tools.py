@@ -10,6 +10,7 @@
 | draft_dpia         | kết luận                                | BẢN NHÁP hồ sơ (markdown)              | Không — không gửi, không nộp; người chịu trách nhiệm duyệt |
 """
 from analysis.context import build
+from analysis import ai_extractor
 from tracing import note, decision
 import os
 import json
@@ -29,13 +30,18 @@ def _line_of(files, path, line):
 
 
 def _context(case, files, columns, *, fragments=False, entries=None):
-    sinks, consent = build(files, case, fragments, columns, entries)
+    coverage = {}
+    sinks, consent = build(files, case, fragments, columns, entries, coverage)
+    case = dict(case)
+    case.pop("coverage", None)
+    if not fragments or set(coverage["methods"]) - {"native", "regex", "schema"}:
+        case["coverage"] = coverage
     note("analysis: AST=%d, fallback=%d" % (sum("ast" in s for s in sinks),
                                           sum("fallback" in s for s in sinks)))
     for s in sinks:
-        s["dong"] = scanner.redact(_line_of(files, s["file"], s["line"]))
+        s["dong"] = s["snippet"] if s.get("generic") or s.get("candidate") else scanner.redact(_line_of(files, s["file"], s["line"]))
     return {"case": case, "files": files, "columns": columns, "sinks": sinks,
-            "consent": consent}
+            "consent": consent, "coverage": coverage}
 
 
 @tool
@@ -49,6 +55,8 @@ def scan_repo(path: str) -> dict:
 def repo_context(files, name):
     ctx = _context({}, files, scanner.repo_columns(files))
     ctx["case"] = scanner.case_from_files(files, name, sinks=ctx["sinks"], consent=ctx["consent"])
+    ctx["case"]["coverage"] = ctx["coverage"]
+    ctx["case"]["schema"] = scanner._schema_lines(ctx["columns"])
     return ctx
 
 
@@ -77,6 +85,8 @@ def rank_sinks(sinks, pii_columns):
         fields = " ".join(ast.get("fields", ()))
         distance = sink.get("distance")
         weights = {
+            "identity_document": 80 if "identity_document" in ast.get("fields", []) else 0,
+            "candidate": -20 if sink.get("candidate") else 0,
             "subject_link": 32 if ast.get("subject_proofs") else 0,
             "form_input": 12 if ast.get("form_input") else 0,
             "database_payload": 20 if ast.get("payload_fields") else 0,
@@ -148,6 +158,8 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
             certain = True
         if ast and s.get("kind") == "email" and verify._recipient(s) == "dong" and ast.get("recipient_fields"):
             certain = static.get("nguon") == "he_thong"
+        if s.get("generic") and ast["flags"]:
+            certain = not ai_extractor.review(s)
         if mode == "rule" or certain:
             res = static
             res["_asked"] = False
@@ -163,13 +175,13 @@ def verify_paths(sinks: list, pii_columns: list, mode: str) -> list:
             if fingerprint in cache:
                 res = dict(deepcopy(cache[fingerprint]), _reused=True, _asked=False, second_pass=False)
                 res.pop("retry_skipped", None)
-            elif asked >= MAX_STEPS:
+            elif asked >= MAX_STEPS or not s.get("_preview_allowed", True):
                 _diagnose(rank, item)
                 unchecked += 1
                 continue
             else:
                 asked += 1
-                res = verify.verify_path_llm(s, pii_columns)
+                res = ai_extractor.extract(s) if ai_extractor.review(s) else verify.verify_path_llm(s, pii_columns)
                 # Identical missing evidence stays unresolved. Do not cache malformed replies.
                 if verify.reason_code(res) not in ("invalid_reply", "quote_mismatch", "unlinked_quotes"):
                     cache[fingerprint] = deepcopy(res)
@@ -222,6 +234,8 @@ def draft_dpia(findings: dict) -> str:
         lines.append("## Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân (Luat91 D21)")
         lines.append("- Nhóm dữ liệu nhạy cảm: %s" % (", ".join(c3.get("nhom_nhay_cam") or []) or "không"))
         lines += ["- Mục đích xử lý: __", "- Thời gian lưu: __", ""]
+    if c1.get("evidence_scope") == "partial":
+        lines.append("Phạm vi phân tích có giới hạn. Kiểm tra các tệp và luồng chưa xác minh trước khi sử dụng.")
     if len(lines) == 2:
         lines.append("Không có nghĩa vụ lập hồ sơ nào được xác định là đã phát sinh.")
     return "\n".join(lines)

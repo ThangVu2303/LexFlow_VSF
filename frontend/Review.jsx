@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { statuses, businessFields } from "./api";
-import { Business, Warnings } from "./Scan";
+import { Business, Coverage, Warnings } from "./Scan";
 
 const titles = {
   C1: "Chuyển dữ liệu ra nước ngoài",
@@ -18,6 +18,15 @@ const decisionNames = { accept: "Đã xác nhận", reject: "Đã bác bỏ" };
 function active(finding) {
   return !["KHONG_KICH_HOAT", "CON_MIEN_TRU"].includes(finding.trang_thai);
 }
+const operations = {
+  identity_document: "Ảnh giấy tờ định danh", property_write: "Gán dữ liệu vào đối tượng",
+  implementation: "Dịch vụ được đăng ký", callback_input: "Dữ liệu qua hàm gọi lại",
+  endpoint: "Địa chỉ cấu hình", request_setup: "Chuẩn bị yêu cầu",
+  request: "Yêu cầu nội bộ", property: "Trường dữ liệu", binding: "Đối số",
+  parameter_source: "Tham số", source: "Nguồn", assignment: "Gán biến",
+  transformation: "Biến đổi", stringify: "Chuyển sang JSON", send: "Gửi đi",
+  payload: "Nội dung gửi", outbound_field: "Trường gửi đi", return_value: "Giá trị trả về",
+};
 function Status({ finding }) {
   const [label, tone] = statuses[finding.trang_thai] || [finding.trang_thai];
   return (
@@ -54,6 +63,7 @@ export function Results({ session, config, go, update, pending }) {
           </div>
         </div>
         <div class="adjust">
+          <Coverage data={result.coverage} />
           <Warnings data={result} />
           <details key={session.version}>
             <summary>Sửa thông tin đơn vị</summary>
@@ -167,7 +177,9 @@ export function Evidence({ session, group, go, change, origin }) {
             <p>{item.giai_thich}</p>
             {item.trang_thai === "CAN_LUAT_SU" && (
               <p class="message">
-                Cần luật sư rà soát luồng dữ liệu và ngữ cảnh sử dụng trước khi kết luận.
+                {item.review_type === "technical"
+                  ? "Kiểm tra mã nguồn và các bước truyền dữ liệu còn thiếu trước khi kết luận."
+                  : "Cần luật sư rà soát luồng dữ liệu và ngữ cảnh sử dụng trước khi kết luận."}
               </p>
             )}
             <h2>Căn cứ pháp lý</h2>
@@ -203,11 +215,35 @@ export function Evidence({ session, group, go, change, origin }) {
                   <code>
                     {evidence.file}:{evidence.line}
                   </code>
+                  {evidence.dich && <p>
+                    {evidence.gaps?.includes("runtime_config") ? "Đích theo cấu hình" : "Đích"} · {evidence.dich}
+                  </p>}
+                  {evidence.truong_ca_nhan?.length > 0 && <p>{evidence.truong_ca_nhan.join(", ")}</p>}
+                  {evidence.thieu_bang_chung && <p>{evidence.thieu_bang_chung}</p>}
                   {evidence.snippet && <pre>{evidence.snippet}</pre>}
+                  {evidence.data_flow?.length > 1 && (
+                    <details>
+                      <summary>Truy vết luồng dữ liệu · {evidence.data_flow.length} đoạn mã</summary>
+                      {evidence.data_flow.map((step) => (
+                        <div>
+                          <code>{step.file}:{step.line} · {operations[step.operation] || step.operation}</code>
+                          <pre>{step.text}</pre>
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                  {evidence.doan_ma?.length > 0 && evidence.thieu_bang_chung && (
+                    <details>
+                      <summary>Trích đoạn cần xác minh</summary>
+                      {evidence.doan_ma.map((row) => <pre>{row.file}:{row.line} · {row.text}</pre>)}
+                    </details>
+                  )}
                 </div>
               ))
             ) : (
-              <p class="hint">Không có trích đoạn bằng chứng cho kết luận này.</p>
+              <p class="hint">{group === "C2" && item.next_action === "confirm_basis"
+                ? "Chưa tìm thấy bản ghi đồng ý liên quan. Hãy đối chiếu biểu mẫu, hồ sơ hoặc hệ thống lưu riêng."
+                : "Không có trích đoạn bằng chứng cho kết luận này."}</p>
             )}
             {group === "C3" && (
               <details>

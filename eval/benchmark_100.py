@@ -52,7 +52,16 @@ def checkpoint(path, results, tags=None):
     try:
         run_eval.write_csv(str(temp), list(results[0]), results)
         score = grade.grade_file(str(temp), tags=tags) if tags else None
-        os.replace(temp, path)
+        # Windows sync/indexing can temporarily lock a checkpoint. Retry the file
+        # operation only, without invoking the model or appending trace events again.
+        for attempt in range(7):
+            try:
+                os.replace(temp, path)
+                break
+            except PermissionError:
+                if attempt == 6:
+                    raise
+                time.sleep(0.05 * 2 ** attempt)
         return score
     finally:
         temp.unlink(missing_ok=True)
@@ -94,7 +103,7 @@ def append_trace(path, entries):
 
 def resume_trace(path, header, results):
     if not path.exists():
-        raise SystemExit("Thiếu trace V10. Dùng lượt mới để tránh trộn kết quả phiên bản cũ.")
+        raise SystemExit("Thiếu trace của lượt đo. Dùng lượt mới để tránh trộn kết quả phiên bản cũ.")
     events = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
     if not events or events[0] != header:
         raise SystemExit("Phiên bản, bộ dữ liệu hoặc cấu hình model đã thay đổi.")

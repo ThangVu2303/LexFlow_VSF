@@ -60,7 +60,8 @@ def prepare(items, mode):
 
 
 def analysis_settings():
-    return dict(analysis_version=10, analyzer=analysis.mode(),
+    return dict(analysis_version=11, analyzer=analysis.mode(),
+                generic_ast_mb=analysis.limit("GENERIC_AST_MAX_MB", 32, 256),
                 fragments=analysis.limit("EVIDENCE_MAX_FRAGMENTS", 12, 32),
                 expand=analysis.enabled("CONTEXT_EXPANSION_ENABLED"),
                 second_pass=analysis.enabled("AI_SECOND_PASS_ENABLED"),

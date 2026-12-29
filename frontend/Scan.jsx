@@ -34,6 +34,51 @@ export function Business({ types, initial = {}, suffix = "" }) {
   );
 }
 
+const methods = {
+  native: "AST chuyên biệt", generic: "AST tổng quát", schema: "Lược đồ SQL",
+  config: "Cấu hình", regex: "Dò mẫu", error: "Lỗi cú pháp", candidate: "Cần kiểm tra",
+  unsupported: "Chưa có bộ phân tích", budget: "Vượt giới hạn phân tích",
+};
+const skipped = {
+  private: "Tệp riêng tư", generated: "Thư viện và bản dựng", asset: "Tài nguyên",
+  binary: "Nhị phân", large: "Quá lớn", unreadable: "Không đọc được",
+  duplicate: "Trùng đường dẫn", link: "Liên kết",
+};
+
+export function Coverage({ data }) {
+  if (!data) return null;
+  return (
+    <details class="coverage" open={data.gaps > 0}>
+      <summary>
+        Phạm vi quét · {data.loaded}/{data.total} tệp đã đọc
+      </summary>
+      {data.frameworks.length > 0 && <p class="hint">Dấu hiệu framework · {data.frameworks.join(", ")}</p>}
+      <dl>
+        {data.languages.map((lang) => (
+          <div key={lang.id}>
+            <dt>{lang.name}</dt>
+            <dd>{Object.entries(lang.methods).map(([key, n]) => n + " · " + methods[key]).join(", ")}</dd>
+          </div>
+        ))}
+      </dl>
+      {data.total > data.loaded && (
+        <p class="hint">Đã bỏ qua · {Object.entries(data.skipped).map(([k,n]) => (skipped[k] || k) + " (" + n + ")").join(", ")}</p>
+      )}
+      {data.skipped_examples.length > 0 && <p class="hint">{data.skipped_examples.join(", ")}</p>}
+      {data.partial_examples?.length > 0 && (
+        <details>
+          <summary>Một số tệp cần đối chiếu</summary>
+          <ul class="data-list">
+            {data.partial_examples.map((row) => (
+              <li>{row.file} · {methods[row.method]}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </details>
+  );
+}
+
 export function Warnings({ data }) {
   return (
     <>
@@ -222,7 +267,11 @@ export function Source({ visible, config, pending, submit }) {
                 <div class="source-field" hidden={source !== "zip"}>
                   <label for="zip">Tải kho mã dạng ZIP</label>
                   <input id="zip" type="file" accept=".zip" required disabled={source !== "zip"} />
-                  <p class="hint">Dung lượng tối đa 20 MB.</p>
+                  <p class="hint">
+                    {config.maxZipMB
+                      ? `Tối đa ${config.maxZipMB} MB. Nên loại bỏ node_modules, .git và thư mục build trước khi nén.`
+                      : "Chưa tải được giới hạn ZIP. Hãy tải lại trang."}
+                  </p>
                 </div>
                 <div class="source-field" hidden={source !== "json"}>
                   <label for="json">Nội dung case JSON</label>
@@ -247,7 +296,7 @@ export function Source({ visible, config, pending, submit }) {
                 <button
                   id="scan-button"
                   class="primary"
-                  disabled={!config.ready || (source === "demo" && !selected)}
+                  disabled={!config.ready || (source === "demo" && !selected) || (source === "zip" && !config.maxZipMB)}
                 >
                   {pending || "Quét mã nguồn →"}
                 </button>
@@ -275,9 +324,9 @@ export function Preview({ session, pending, go, analyze }) {
         </p>
         <dl class="metrics">
           {[
-            ["Tệp đã quét", stats.so_file],
+            ["Tệp đã đọc", stats.so_file],
             ["Cột tìm thấy", stats.so_cot],
-            ["Lời gọi bên ngoài", stats.so_loi_goi_ra_ngoai],
+            ["Lời gọi cần kiểm tra", stats.so_loi_goi_ra_ngoai],
           ].map(([label, value]) => (
             <div>
               <dt>{label}</dt>
@@ -285,6 +334,7 @@ export function Preview({ session, pending, go, analyze }) {
             </div>
           ))}
         </dl>
+        <Coverage data={scan.coverage} />
         <div class="review-grid">
           <div class="static-scan">
             <Monitor scan={scan} result={result} pending={pending} mode={scan.che_do} />
@@ -294,6 +344,9 @@ export function Preview({ session, pending, go, analyze }) {
                 <li>
                   {call.file}:{call.line} → {call.dich}
                 </li>
+              ))}
+              {scan.candidates?.map((item) => (
+                <li>{item.file}:{item.line} · Đoạn mã gợi ý, chưa xác minh được lời gọi</li>
               ))}
               {consent.tich_san.map((item) => (
                 <li>

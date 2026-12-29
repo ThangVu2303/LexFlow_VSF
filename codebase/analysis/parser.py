@@ -6,7 +6,7 @@ import tree_sitter_javascript as js
 import tree_sitter_typescript as ts
 from . import limit
 
-GRAMMARS = {"ts": ts.language_typescript, "tsx": ts.language_tsx,
+GRAMMARS = {"ts": ts.language_typescript, "mts": ts.language_typescript, "cts": ts.language_typescript, "tsx": ts.language_tsx,
             **dict.fromkeys(["js", "jsx", "mjs", "cjs"], js.language)}
 
 
@@ -22,7 +22,12 @@ def parse(path, text):
     data = text.encode("utf8")
     if len(data) > limit("AST_MAX_FILE_SIZE_KB", 500, 2048) * 1024:
         return None
-    return Parser(language(ext)).parse(data)
+    tree = Parser(language(ext)).parse(data)
+    if ext == "jsx" and tree.root_node.has_error:
+        alternate = Parser(language("tsx")).parse(data)
+        if not alternate.root_node.has_error:
+            return alternate
+    return tree
 
 
 def walk(node):

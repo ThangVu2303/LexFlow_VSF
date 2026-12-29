@@ -42,6 +42,7 @@ function App() {
           ready: true,
           repos: demos,
           types: options.value?.loai_hinh || config.types,
+          maxZipMB: options.value?.max_zip_mb,
           defaultDemo: demos.find((repo) => repo.id === "repo_c")?.id || demos[0]?.id,
           ai: health.model.provider === "fake" ? "Bộ quy tắc + AI mô phỏng" : "Bộ quy tắc + AI",
         });
@@ -94,7 +95,7 @@ function App() {
     run("Đang quét…", async () => {
       const fields = form?.elements;
       const business = form ? businessFields(fields.entity, fields.subjects) : {};
-      const source = form ? await sourcePayload(kind, form) : { demo_repo: "repo_c" };
+      const source = form ? sourcePayload(kind, form, config.maxZipMB) : { demo_repo: "repo_c" };
       if (kind === "json" && business.loai_hinh === "khong_ro") delete business.loai_hinh;
       const scan = await request("/api/scan", { ...source, ...business, che_do: mode });
       save({

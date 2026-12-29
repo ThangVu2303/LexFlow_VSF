@@ -13,6 +13,7 @@ import os
 import re
 
 from analysis import limit
+from analysis.file_inventory import EXCLUDED_DIRS as SKIP_DIRS, Inventory
 from legal import normalize
 
 # ---------------------------------------------------------------- lọc secret
@@ -480,7 +481,7 @@ def find_sinks(files: dict, *, skip_paths=()) -> list:
     kind ∈ ai_nuoc_ngoai · http_ngoai · analytics · email."""
     sinks = []
     for path in sorted(files):
-        if path in skip_paths:
+        if path in skip_paths or path.lower().endswith((".json", ".jsonc", ".yaml", ".yml", ".xml", ".config", ".env.example")):
             continue
         lines = files[path].split("\n")
         hits = []
@@ -658,13 +659,13 @@ _CONSENT_INSERT = re.compile(r"""\.from\(\s*['"]([\w.]+)['"]\s*\)\s*\.(?:insert|
 _SILENCE = re.compile(r"(tiếp tục\s+(?:sử dụng|dùng|truy cập)|tiep tuc\s+(?:su dung|dung|truy cap)|"
                       r"by\s+continuing|continued\s+use)[^\n]{0,120}?(đồng ý|dong y|chấp nhận|chap nhan|agree|accept|consent)",
                       re.IGNORECASE)
-_USER_COL = re.compile(r"(^|_)(user|nguoi_dung|khach_hang|khach|customer|profile|account|subject|member|hoc_vien)(_id|id)?($|_)"
+_USER_COL = re.compile(r"(^|_)(user|nguoi_dung|khach_hang|khach|customer|profile|account|subject|data_subject|employee|member|hoc_vien)(_id|id)?($|_)"
                        r"|^uid$|^owner_id$"
                        # Email, SĐT định danh được chủ thể đã đồng ý ("ai"): ND356 Điều 6 yêu cầu kiểm chứng được
                        # chủ thể, thời điểm, nội dung đồng ý, không bắt buộc khoá là user_id.
                        r"|(^|_)(email|e_mail|phone|sdt|so_dt|so_dien_thoai|dien_thoai)($|_)")
 _TIME_COL = re.compile(r"(_at$|^thoi_gian|^ngay_|_time$|timestamp|_date$)")
-_VERSION_COL = re.compile(r"(version|phien_ban|policy_hash|terms_rev)")
+_VERSION_COL = re.compile(r"(version|phien_ban|policy_hash|terms_rev|consent_content|policy_content|notice_snapshot)")
 # Cột đồng ý gắn trên bảng khác (vd users.terms_accepted_at). Hai mức:
 # - chắc chắn: tên cột tự nói là đồng ý/điều khoản (marketing_consent, terms_version, opt_in…) → nhận bảng.
 # - mơ hồ: accepted_at, agreed_at, policy_version cũng gặp ở bảng không liên quan tới đồng ý (hàng đợi email,
@@ -724,29 +725,32 @@ def find_consent(files: dict, columns: list) -> dict:
 # ---------------------------------------------------------------- repo và case
 
 EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sql", ".json", ".env.example")
-SKIP_DIRS = {"node_modules", ".next", ".git", "dist", "build", ".vercel", ".turbo", "coverage"}
 MAX_BYTES = limit("AST_MAX_FILE_SIZE_KB", 500, 2048) * 1024
 
 
 def load_repo(path: str) -> dict:
-    """Đọc file mã nguồn của repo → {đường_dẫn_tương_đối (dấu /): nội_dung}. Bỏ thư mục build, file > 200KB."""
-    out = {}
+    """Inventory repository text without following symlinks or running the project."""
+    out = Inventory()
     base = os.path.abspath(path)
     if not os.path.isdir(base):
         raise FileNotFoundError("không thấy thư mục repo: %s" % path)
+    canonical = os.path.realpath(base)
     for root, dirs, names in os.walk(base):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(root, d)))
         for name in sorted(names):
-            if not name.endswith(EXTS) or name in ("package-lock.json", "pnpm-lock.yaml", "yarn.lock"):
-                continue
             full = os.path.join(root, name)
+            rel = os.path.relpath(full, base).replace(os.sep, "/")
             try:
-                if os.path.getsize(full) > MAX_BYTES:
+                if SKIP_DIRS.intersection(rel.lower().split("/")[:-1]):
+                    out.skip("generated", rel)
                     continue
-                with open(full, encoding="utf-8", errors="replace") as f:
-                    out[os.path.relpath(full, base).replace(os.sep, "/")] = f.read()
-            except OSError:
-                continue
+                if (os.path.islink(full) or not os.path.isfile(full)
+                        or os.path.commonpath([canonical, os.path.realpath(full)]) != canonical):
+                    out.skip("link", rel)
+                    continue
+                out.read_file(rel, os.path.getsize(full), lambda: open(full, "rb"), MAX_BYTES)
+            except (OSError, ValueError):
+                out.skip("unreadable", rel)
     return out
 
 

@@ -70,7 +70,7 @@ class HybridRepositoryTests(unittest.TestCase):
             self.assertEqual(json.loads(trace.splitlines()[0])["dataset"], "repository")
             self.assertNotIn('"input":', trace)
             self.assertIn('"kind": "decision"', trace)
-            self.assertEqual(json.loads(trace.splitlines()[0])["analysis_version"], 10)
+            self.assertEqual(json.loads(trace.splitlines()[0])["analysis_version"], 11)
             self.assertFalse(run_eval.grade(path)["trace_mismatch"])
 
             rows[0]["error"] = "HTTP 429"

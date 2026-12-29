@@ -44,7 +44,9 @@ class Index:
         self.namespaces, self.exports = {}, {}
         for path, source in files.items():
             tree = parse(path, source)
-            if tree is not None:
+            # A truncated source can yield an ERROR root. Its nodes have no
+            # program scope, so leave this file to the hybrid fallback.
+            if tree is not None and tree.root_node.type == "program":
                 self.trees[path] = tree
                 self.paths[tree.root_node] = path
         for path, tree in self.trees.items():

@@ -219,6 +219,24 @@ def verify_path_rule(sink: dict, pii_columns: list) -> dict:
     """Chế độ A: sink nhắc tên cột cá nhân, hoặc tên trường trùng từ khoá dữ liệu cá nhân
     → coi là hệ thống gửi dữ liệu cá nhân ra ngoài."""
     ast = sink.get("ast")
+    if sink.get("candidate"):
+        return missing("Chưa có bộ phân tích cho mã này. Cần kiểm tra đoạn mã gợi ý.")
+    if sink.get("generic") and ast["flags"]:
+        gaps = set(ast["flags"])
+        if "identity_document" in ast["fields"]:
+            result = missing("Có đường truyền ảnh giấy tờ định danh trong mã. Xác nhận nhà cung cấp được chọn, "
+                             "đích sau proxy và nơi xử lý khi triển khai.")
+            result["truong_ca_nhan"] = ["Ảnh giấy tờ định danh"]
+            return result
+        if "empty_body" in gaps:
+            return missing("Nội dung yêu cầu rỗng. Kiểm tra địa chỉ, tham số URL và tiêu đề trước khi kết luận.")
+        if "smtp_runtime" in gaps:
+            return missing("Kiểm tra máy chủ SMTP, người nhận và nội dung thư khi triển khai.")
+        if "runtime_config" in gaps:
+            return missing("Xác nhận địa chỉ thực tế và nơi xử lý. Mã chỉ cho biết cấu hình tham chiếu.")
+        if "endpoint_unknown" in gaps:
+            return missing("Chưa phân giải được địa chỉ dịch vụ từ mã và cấu hình.")
+        return missing("Cần đối chiếu nguồn dữ liệu, nhánh thực thi hoặc phép biến đổi chưa phân giải.")
     if ast and not sink.get("dich_tu_mo_ta"):
         if ast.get("recording") and set(ast["flags"]) <= {"dynamic_key", "download"} and re.search(
                 r"\b(?:inline_data|inlineData)\s*:\s*\{[^{}]*\bdata\s*:", sink.get("snippet", "")):

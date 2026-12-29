@@ -57,6 +57,10 @@ python codebase/server.py
 
 Mở <http://127.0.0.1:8000/> và chọn **Đặt sân cầu lông** để đi từ quét mã đến bản nháp DPIA. Có thể đổi cổng bằng `LEXFLOW_PORT` và kiểm tra API tại <http://127.0.0.1:8000/api/health>. Giao diện dùng chế độ bộ quy tắc khi mới mở. Chế độ AI dùng cấu hình model của backend và hiển thị rõ khi đang dùng model mô phỏng.
 
+Giao diện nhận **tệp ZIP tối đa 500 MB**. Có thể đặt `LEXFLOW_MAX_ZIP_MB` từ 1 đến 500 trong `.env` và khởi động lại server. Khi tải trực tiếp, server ghi từng phần vào tệp tạm và tự xóa khi xử lý xong. Cần đủ chỗ trống cho tệp ZIP trên ổ đĩa tạm. API vẫn hỗ trợ `zip_base64`, nhưng với tệp lớn nên dùng `application/zip` để tiết kiệm RAM. Tải qua URL GitHub có giới hạn riêng 20 MB.
+
+Kích thước toàn dự án sau giải nén có thể vượt 500 MB. Mỗi ZIP được có tối đa 200.000 mục và 1.024 MB mã nguồn được đọc sau khi lọc. Tệp lớn hơn `AST_MAX_FILE_SIZE_KB` (mặc định 500 KB) được bỏ qua. Nên bỏ `node_modules`, `.git` và các thư mục build trước khi nén. Dung lượng RAM cần cho bước phân tích phụ thuộc vào lượng mã nguồn thực tế.
+
 ## Giao diện và duyệt kết luận
 
 Mở từng thẻ C1, C2 hoặc C3 để xem căn cứ và bằng chứng. Với phát hiện cần duyệt, bạn có thể xác nhận hoặc bác bỏ. Tại cổng duyệt, đánh dấu các phát hiện đã đọc, nhập tên, chọn vai trò và xác nhận trách nhiệm để tạo bản nháp. Khi cập nhật thông tin đơn vị, bạn cần duyệt lại kết luận mới.
@@ -78,9 +82,13 @@ Chạy `python run.py check` để kiểm tra bộ câu hỏi và `python run.py
 
 LexFlow được định hướng là công cụ hỗ trợ rà soát mã nguồn. Kết quả cần được người có chuyên môn kiểm tra trước khi sử dụng để đưa ra quyết định pháp lý.
 
-## Phân tích mã nguồn V4
+## Phân tích mã nguồn đa ngôn ngữ
 
-Bộ quét mặc định kết hợp Tree-sitter và Regex cho JS, JSX, TS và TSX. Cài các gói trong requirements.txt bằng Python 3.11. Tùy chọn LEXFLOW_ANALYZER chọn bộ phân tích tĩnh, còn LEXFLOW_MODE quyết định có dùng model hay không.
+LexFlow giữ bộ truy vết chuyên biệt cho JS/TS và bổ sung Tree-sitter tổng quát cho nhiều ngôn ngữ, gồm C#, Python, Java, PHP và Go. Sau khi tải ZIP, xem **Phạm vi quét** để kiểm tra ngôn ngữ, framework, số tệp đã đọc và các giới hạn. Trong chi tiết C1, mở **Truy vết luồng dữ liệu** để xem từng bước có bằng chứng.
+
+Chạy `python -m pip install -r requirements.txt` với Python 3.11 trước khi khởi động server. `LEXFLOW_ANALYZER` chọn cách phân tích tĩnh. `LEXFLOW_MODE` quyết định có dùng model hay không. Bộ 100 ca JS/TS vẫn dùng để kiểm tra hồi quy. Cần đánh giá riêng trên mã nguồn đa ngôn ngữ trước khi kết luận về độ chính xác.
+
+- [Phạm vi truy vết, kiểm thử đa ngôn ngữ và giới hạn](docs/multilingual-v11.md)
 
 - [Kiến trúc và giới hạn](docs/architecture-v4.md)
 - [Đối chứng và benchmark lần 4](docs/benchmark-methodology.md)

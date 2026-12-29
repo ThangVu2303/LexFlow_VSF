@@ -4,9 +4,51 @@ import scanner
 from . import mode, limit, enabled
 
 
-def build(files, case, fragments, columns, entries=None):
+def build(files, case, fragments, columns, entries=None, coverage=None):
+    from . import ai_extractor, generic_parser
+    from .coverage import report
+    from .ir import native_flow
+    from .language_detector import detect, CONFIG, NATIVE
+
     selected = mode()
-    consent = scanner.find_consent(files, columns)
+    all_files = files
+    languages = {p: detect(p, src) for p, src in all_files.items()}
+    methods, files, candidates = {}, {}, []
+    project = generic_parser.Project(all_files, languages)
+    remaining = limit("GENERIC_AST_MAX_MB", 32, 256) * 1024 * 1024
+    for path, lang in languages.items():
+        source = all_files[path]
+        if lang in NATIVE or (fragments and path == "input"):
+            files[path] = source
+            continue
+        if lang in CONFIG:
+            methods[path] = "schema" if lang == "sql" else "config"
+            continue
+        before = len(project.outgoing)
+        size = len(source.encode("utf8"))
+        if lang == "unknown" or selected == "regex":
+            method = "unsupported"
+        elif size > remaining:
+            method = "budget"
+        else:
+            remaining -= size
+            method = project.add(path, source, lang)
+        if method != "budget" and before == len(project.outgoing) and len(candidates) < 12 and (
+                method == "unsupported" or lang in {"cobol", "apex", "abap", "fortran"}):
+            found = list(ai_extractor.candidates(path, lang, source))
+            if found:
+                method = "candidate"
+                candidates.extend(found[:12-len(candidates)])
+        methods[path] = method
+    seen_columns = {(c["table"], c["column"]) for c in columns}
+    for col in project.columns():
+        if (col["table"], col["column"]) not in seen_columns:
+            columns.append(col)
+    from .file_inventory import test_file
+    consent = scanner.find_consent({p: src for p, src in all_files.items()
+                                    if (languages[p] not in CONFIG or languages[p] == "sql") and not test_file(p)},
+                                   [col for col in columns if not test_file(col.get("file") or "")])
+    complete = set()
     if selected == "regex":
         sinks = scanner.find_sinks(files)
     else:
@@ -23,23 +65,56 @@ def build(files, case, fragments, columns, entries=None):
                     s["fallback"] = "incomplete_or_unsupported"
                     sinks.append(s)
         resolve_consent(index, consent)
+        # Reuse native trees for member writes without replacing V10 call-site bindings.
+        for path in sorted(complete):
+            if "process.env." in files[path] or "import.meta.env." in files[path] or re.search(r"""(?:\.\w+|\[['"]\w+['"]\])\s*=(?!=)|\.(?:set|append)\(""", files[path]):
+                project.add(path, files[path], languages[path], tree=index.trees[path])
     if fragments and selected != "ast":
         scanner.case_context(files, sinks, case.get("mo_ta"))
     scanner.link_requests(files, sinks)
+    for path in files:
+        methods[path] = "native" if path in complete else "regex" if selected != "ast" else "error"
     for sink in sinks:
         enrich(sink, files)
+        sink["ir"] = native_flow(sink, languages.get(sink["file"], "unknown"))
+    by_span = {(s["file"], s.get("call_span")): s for s in sinks if s.get("call_span")}
+    for extra in project.flows(files, methods):
+        if extra["file"] not in files:
+            sinks.append(extra)
+            continue
+        steps = extra["ast"]["steps"]
+        last = steps[-1]
+        native = by_span.get((extra["file"], (last["start_byte"], last["end_byte"])))
+        if not native and "runtime_config" in extra["ir"]["gaps"] and not entries:
+            sinks.append(extra)
+            continue
+        if (not native or not any(r["operation"] == "property_write" for r in steps)
+                or native.get("endpoint") != extra["endpoint"] or native.get("via")):
+            continue
+        ast = native["ast"]
+        if ast["flags"]:
+            continue
+        # Replace just the slice. Never infer a proven source from an unresolved branch.
+        native.update(ast=extra["ast"], ir=extra["ir"], generic=True,
+                      sources=extra["sources"], fragments=extra["fragments"], flow=extra["flow"])
+    sinks.extend(candidates)
+    from .consent_analyzer import assess
+    assess(consent, {k:v for k,v in all_files.items() if languages[k] not in CONFIG},
+           columns, sinks, repository=not fragments)
+    if coverage is not None:
+        coverage.update(report(all_files, languages, methods))
     return sinks, consent
 
 
 # Fixed categories can be recorded in a trace without user identifiers.
 _STAGES = {
-    "source": {"property", "source", "database", "projection", "session_subject", "form_input",
+    "source": {"identity_document", "request", "property", "source", "database", "projection", "session_subject", "form_input",
                "service_identity", "subject_location", "parameter_source"},
-    "binding": {"iteration", "resolved_key", "unresolved_key", "argument", "binding", "parameter_definition", "callback_input", "return_value"},
-    "transformation": {"join", "map", "flatMap", "concat", "stringify", "interpolation",
+    "binding": {"implementation", "iteration", "resolved_key", "unresolved_key", "argument", "binding", "parameter_definition", "callback_input", "return_value"},
+    "transformation": {"transformation", "join", "map", "flatMap", "concat", "stringify", "interpolation",
                        "replace", "replaceAll", "toString", "slice", "map_callback", "template",
                        "trim", "split", "substring", "branch", "toLowerCase", "toUpperCase"},
-    "payload": {"assignment", "outbound_field", "message_part", "payload"},
+    "payload": {"request_setup", "property_write", "assignment", "outbound_field", "message_part", "payload"},
     "sink": {"send"},
 }
 _STAGE = {op: key for key, ops in _STAGES.items() for op in ops}

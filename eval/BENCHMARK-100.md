@@ -6,7 +6,7 @@ Nhãn dự kiến dựa trên quy ước hiện hành của dự án, chưa đư
 
 Chỉ trường input được truyền cho agent. Bộ chấm dùng nguyên grade.py và metric_spec.yaml. Số ca đủ điều kiện trước khi loại đầu ra lỗi là M1 15, M2 57, M3 28, M4 15. M4 gồm 5 ca hội thoại và 10 ca thiếu dữ kiện. Bộ này chưa kiểm tra riêng yêu cầu ngoài phạm vi hoặc chèn lệnh. Các mẫu số có giao nhau.
 
-Chạy từng lệnh tùy mục đích. --check chỉ kiểm tra dữ liệu. Hybrid dùng cấu hình .env và tính phí. Mỗi lượt đo V10 tạo tệp riêng trong `eval/results-100/`. Tùy chọn `--wait 4` cho chương trình nghỉ 4 giây giữa hai ca mới.
+Chạy từng lệnh tùy mục đích. --check chỉ kiểm tra dữ liệu. Hybrid dùng cấu hình .env và tính phí. Mỗi lượt đo tạo tệp riêng trong `eval/results-100/`. Tùy chọn `--wait 4` cho chương trình nghỉ 4 giây giữa hai ca mới.
 
 ```powershell
 python -X utf8 eval/benchmark_100.py --check
@@ -20,7 +20,7 @@ Nếu API báo lỗi, dùng đường dẫn CSV mà chương trình in ra. Giữ
 python -X utf8 eval/benchmark_100.py --mode hybrid --wait 4 --resume "eval/results-100/<ten-luot-chay>-hybrid.csv"
 ```
 
-Chương trình kiểm tra phiên bản mã, dữ liệu, cấu hình phân tích và model trước khi tiếp tục. Các lượt V9 chưa có trace tương ứng nên cần bắt đầu lượt V10 mới.
+Chương trình kiểm tra phiên bản mã, dữ liệu, cấu hình phân tích và model trước khi tiếp tục. Khi chuyển sang V11, hãy bắt đầu lượt mới. Bộ này kiểm tra hồi quy JS/TS. Các ví dụ đa ngôn ngữ nằm trong [test_multilingual.py](tests/test_multilingual.py).
 
 | Tệp cùng tên | Nội dung |
 |---|---|
