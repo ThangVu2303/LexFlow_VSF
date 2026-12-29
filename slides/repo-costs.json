@@ -1,0 +1,228 @@
+{
+  "date": "2026-12-30",
+  "mode": "hybrid",
+  "vnd_per_usd_reference": 26000,
+  "lines_definition": "Nonblank lines in loaded files including comments and configuration",
+  "runs": [
+    {
+      "repo": "Bookminton-3012db2",
+      "archive_hash": "8cf378032a6fa97085868346433f54890a67b18a560d777021f7ab7d4c0519cc",
+      "files": 113,
+      "lines": 8589,
+      "root": "Bookminton-3012db282c1f492487adf92ae21eafb59ce5f8de/",
+      "stats": {
+        "so_file": 113,
+        "so_cot": 69,
+        "so_loi_goi_ra_ngoai": 7
+      },
+      "gaps": 1,
+      "ok": true,
+      "usage": {
+        "so_lan_goi_model": 1,
+        "token_vao": 2075,
+        "token_ra": 2870
+      },
+      "calls": [
+        {
+          "model": "openai/gpt-6-luna",
+          "cost_usd": 0.0016943,
+          "tokens_in": 2075,
+          "tokens_out": 2870
+        }
+      ],
+      "elapsed": 18.02,
+      "usd": 0.0016943,
+      "vnd": 44.0518,
+      "name": "Bookminton",
+      "url": "https://github.com/mrkee157/Bookminton/tree/3012db282c1f492487adf92ae21eafb59ce5f8de"
+    },
+    {
+      "repo": "finance",
+      "archive_hash": "dfe61220d474f3c3cec67cb0a300016b88c394cdf2ab7ebeb555de0996b3d272",
+      "files": 55,
+      "lines": 2736,
+      "root": "finance-tracker-main/",
+      "stats": {
+        "so_file": 55,
+        "so_cot": 7,
+        "so_loi_goi_ra_ngoai": 2
+      },
+      "gaps": 1,
+      "ok": true,
+      "usage": {
+        "so_lan_goi_model": 1,
+        "token_vao": 1245,
+        "token_ra": 329
+      },
+      "calls": [
+        {
+          "model": "openai/gpt-6-luna",
+          "cost_usd": 0.00032005,
+          "tokens_in": 1245,
+          "tokens_out": 329
+        }
+      ],
+      "elapsed": 3.03,
+      "usd": 0.00032005,
+      "vnd": 8.3213,
+      "name": "Finance Tracker",
+      "url": "https://github.com/itsrakeshhq/finance-tracker/tree/0ca4f556ee9937ed6f6d912e86633fe1d41d06d9"
+    },
+    {
+      "repo": "shop",
+      "archive_hash": "2b12c30e797c4a08d320fb90244c8e91d0598e6024ece929cebfa3c55a0e4702",
+      "files": 130,
+      "lines": 9163,
+      "root": "prostore-main/",
+      "stats": {
+        "so_file": 130,
+        "so_cot": 84,
+        "so_loi_goi_ra_ngoai": 4
+      },
+      "gaps": 1,
+      "ok": true,
+      "usage": {
+        "so_lan_goi_model": 6,
+        "token_vao": 10737,
+        "token_ra": 4725
+      },
+      "calls": [
+        {
+          "model": "openai/gpt-6-luna",
+          "cost_usd": 0.001986175,
+          "tokens_in": 2222,
+          "tokens_out": 3417
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.004038,
+          "tokens_in": 1791,
+          "tokens_out": 360
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.0048755,
+          "tokens_in": 1761,
+          "tokens_out": 535
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.0025805,
+          "tokens_in": 1621,
+          "tokens_out": 111
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.002563,
+          "tokens_in": 1707,
+          "tokens_out": 86
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.003123,
+          "tokens_in": 1635,
+          "tokens_out": 216
+        }
+      ],
+      "elapsed": 47.39,
+      "usd": 0.019166175,
+      "vnd": 498.32055,
+      "name": "Prostore",
+      "url": "https://github.com/bradtraversy/prostore/tree/05cc53e46630840e72837870991cc6681e814a73"
+    },
+    {
+      "repo": "ai",
+      "archive_hash": "23e28ef465a8979119a5f4e4ab3900983ec2bd7fa51cf3ae5adc968a1adfc2fd",
+      "files": 148,
+      "lines": 14941,
+      "root": "nextjs-ai-chatbot-gensx-main/",
+      "stats": {
+        "so_file": 148,
+        "so_cot": 29,
+        "so_loi_goi_ra_ngoai": 4
+      },
+      "gaps": 6,
+      "ok": true,
+      "usage": {
+        "so_lan_goi_model": 5,
+        "token_vao": 7014,
+        "token_ra": 2553
+      },
+      "calls": [
+        {
+          "model": "openai/gpt-6-luna",
+          "cost_usd": 0.00085405,
+          "tokens_in": 1537,
+          "tokens_out": 1324
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.004888,
+          "tokens_in": 1519,
+          "tokens_out": 598
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.004183,
+          "tokens_in": 1595,
+          "tokens_out": 438
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.00200175,
+          "tokens_in": 1186,
+          "tokens_out": 104
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.0019155,
+          "tokens_in": 1177,
+          "tokens_out": 89
+        }
+      ],
+      "elapsed": 31.31,
+      "usd": 0.0138423,
+      "vnd": 359.8998,
+      "name": "AI Chatbot",
+      "url": "https://github.com/gensx-inc/nextjs-ai-chatbot-gensx/tree/b5de777814d7b38ee854fc14d6a4045517490bb5"
+    },
+    {
+      "repo": "health",
+      "archive_hash": "d9abefe5ab62320535316314523e4c62d19467920079d43db44a0a395c0c5cc5",
+      "files": 96,
+      "lines": 8472,
+      "root": "Life_Center-main/",
+      "stats": {
+        "so_file": 96,
+        "so_cot": 0,
+        "so_loi_goi_ra_ngoai": 5
+      },
+      "gaps": 0,
+      "ok": true,
+      "usage": {
+        "so_lan_goi_model": 2,
+        "token_vao": 4167,
+        "token_ra": 1083
+      },
+      "calls": [
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.00336675,
+          "tokens_in": 1766,
+          "tokens_out": 232
+        },
+        {
+          "model": "openai/gpt-6.1-terra",
+          "cost_usd": 0.0072555,
+          "tokens_in": 2401,
+          "tokens_out": 851
+        }
+      ],
+      "elapsed": 17.62,
+      "usd": 0.01062225,
+      "vnd": 276.1785,
+      "name": "Life Center",
+      "url": "https://github.com/FredSRocha/Life_Center/tree/7f6547abefc1a5d8442497bc2bc164d3700c9192"
+    }
+  ]
+}

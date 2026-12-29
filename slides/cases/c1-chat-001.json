@@ -1,0 +1,22 @@
+{
+  "mo_ta": "Shop laptop (hộ kinh doanh) có khung chat tư vấn. Nội dung người dùng tự gõ được gửi nguyên văn sang OpenAI cùng lịch sử hội thoại; hệ thống không gắn thêm email, tên hay id. Có bảng consents; khoảng 1.500 khách.",
+  "schema": [
+    "users(id, email)",
+    "consents(id, user_id, purpose, policy_version, accepted_at)",
+    "chat_logs(id, session_id, role, noi_dung)"
+  ],
+  "code": [
+    {
+      "file": "app/api/chat/route.ts",
+      "line": 9,
+      "text": "const { messages } = await req.json()"
+    },
+    {
+      "file": "app/api/chat/route.ts",
+      "line": 12,
+      "text": "const r = await openai.chat.completions.create({ model: \"gpt-4o-mini\", messages: [{ role: \"system\", content: SYS }, ...messages] })"
+    }
+  ],
+  "loai_hinh": "ho_kinh_doanh",
+  "so_chu_the_luy_ke": 1500
+}

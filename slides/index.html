@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LexFlow · Rà soát tuân thủ bảo vệ dữ liệu cá nhân từ mã nguồn</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{--paper:#f6f1e5;--ink:#252825;--green:#365e39;--mint:#e1ebd6;--red:#ac352c;--rose:#f5dcd2;--blue:#315c83;--y:#f8df8e;--muted:#655f52;--wob:230px 15px 205px 20px / 15px 214px 22px 240px;--mono:"JetBrains Mono",monospace}
+*{box-sizing:border-box}body{background:#272822;margin:0;overflow:hidden;color:var(--ink);font:36px/1.24 "Patrick Hand",cursive}
+#stage{width:1600px;height:900px;position:absolute;left:50%;top:50%;transform-origin:0 0}
+section{display:none;position:absolute;inset:0;padding:58px 84px 74px;background:radial-gradient(ellipse at 20% 10%,#ffffff72,transparent 58%),radial-gradient(ellipse at 93% 98%,#a07d441b,transparent 52%),var(--paper);isolation:isolate;flex-direction:column}
+section:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.07;background:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+section.active{display:flex}header,footer,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:30px}
+header,footer,.mono,code,button,a{font:700 21px/1.4 var(--mono)}header{color:var(--green);letter-spacing:1px;text-transform:uppercase}header:after{content:'LexFlow';color:var(--ink);text-transform:none;letter-spacing:-1px;font-size:25px;transform:rotate(-3deg)}
+footer{position:absolute;bottom:27px;left:84px;right:84px;color:var(--muted);font-weight:400;font-size:18px}
+h1,h2,h3,p,figure{margin:0}h1,h2,h3,strong,b{font:400 1em/1.16 Pangolin,cursive}
+h1{font-size:156px;letter-spacing:-7px}h2{font-size:69px;margin:28px 0 12px;letter-spacing:-1.7px}h3{font-size:43px;margin:0 0 10px}b,strong,.green{color:var(--green)}.red{color:var(--red)}.blue{color:var(--blue)}.muted,small{color:var(--muted)}small{display:block;font-size:28px}
+mark{color:inherit;background:linear-gradient(178deg,transparent 51%,var(--y) 52% 89%,transparent 90%);padding:0 .05em}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;gap:32px}.split{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:65px}.row>*{flex:1;min-width:0}
+.box,.sticky{position:relative;padding:28px 32px;border:3px solid;border-radius:var(--wob);background:#fffdf6;box-shadow:4px 5px 0 #3028171d}
+.sticky{border:none;background:#f8e6a6;border-radius:2px;transform:rotate(-1.5deg);padding:45px 40px 34px;box-shadow:2px 7px 10px #483a2233}
+.sticky:before{content:"";position:absolute;width:146px;height:39px;background:#dcc7a590;top:-16px;left:37%;transform:rotate(4deg)}
+.mint{background:var(--mint)}.rose{background:var(--rose)}.quote{font:400 55px/1.24 Pangolin}.take{font-size:39px;border-left:7px solid var(--green);padding:9px 0 9px 22px}.huge{font:400 111px/1.1 Pangolin;letter-spacing:-4px}.big{font-size:47px}.center{text-align:center}
+hr{border:0;border-top:2px dashed #a09885;margin:22px 0}.list>div{padding:22px 0;border-bottom:2px dashed #b3ae9f}.list>div:last-child{border:0}.list b{font-size:40px;display:block;margin-bottom:8px}
+.art{width:100%;overflow:visible;stroke:var(--ink);stroke-width:4;fill:none;stroke-linecap:round;stroke-linejoin:round}.art text{stroke:none;fill:var(--ink);font:36px "Patrick Hand"}.art .pen{stroke:var(--green);marker-end:url(#arrow);stroke-width:5}
+table{border-collapse:collapse;width:100%;font-size:35px;text-align:left}th{font:700 22px var(--mono);color:var(--muted);padding:14px 16px;border-bottom:3px solid var(--ink)}td{padding:20px 16px;border-bottom:2px dashed #aca592}td:not(:first-child){white-space:nowrap}tr:last-child td{border:0}
+.num{font:700 29px var(--mono)}.chart{display:grid;grid-template-columns:260px 1fr 150px;align-items:center;gap:22px 24px}.track{height:43px;border-bottom:2px solid #b5aa97}.fill{display:block;height:100%;width:var(--v);background:repeating-linear-gradient(120deg,#ffffff30 0 2px,transparent 2px 8px),var(--c,var(--green));border-radius:5px 16px 6px 3px;transform-origin:left}.active .fill{animation:draw .68s ease-out both}@keyframes draw{from{transform:scaleX(0)}}
+.active main{animation:reveal .28s ease-out}@keyframes reveal{from{opacity:.25;transform:translateY(10px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+code{font-size:28px;font-weight:400}.terminal{background:#242a29;color:#fff9e8;display:block;padding:34px;border-radius:13px;line-height:1.75}.terminal em{color:#f8df8e;font-style:normal}
+aside,[hidden]{display:none!important}#notes{position:fixed;bottom:0;width:100%;background:#181b19f7;color:white;padding:30px 6%;font:24px/1.5 system-ui;z-index:5;max-height:50vh;overflow:auto}
+button,a{cursor:pointer;color:var(--ink);border:2px solid;border-radius:8px;background:#fffdf5;padding:14px 20px;text-decoration:none;display:inline-block}button:hover,a:hover{background:var(--y)}button:focus-visible,a:focus-visible{outline:4px solid var(--blue)}.primary{background:var(--green);color:white}.primary:hover{color:var(--ink)}
+#tools{position:fixed;right:15px;top:10px;gap:5px;opacity:0;transition:opacity .2s;z-index:3}#tools:hover,#tools:focus-within,body.awake #tools{opacity:1}#tools button{font-size:15px;padding:7px 12px}#bar{position:fixed;bottom:0;left:0;height:5px;background:#65884e}
+#menu{border:0;background:var(--paper);padding:24px;width:min(850px,92vw);max-height:84vh}#menu button{display:block;width:100%;text-align:left;font-size:16px;padding:10px;margin:4px 0}#menu::backdrop{background:#191a18bc}
+.demo-frame,body.demo-on #tools,body.demo-on #bar{display:none!important}.demo footer{justify-content:flex-end}#clip,.demo-frame{width:1248px;height:702px;object-fit:contain;margin:auto;border-radius:13px;box-shadow:0 0 0 1px #25282530,4px 5px 0 #25282512}@media print{.demo .demo-frame{display:block!important}}#shot{display:block;width:100%;border:2px solid #8e8576;border-radius:10px;box-shadow:5px 6px 0 #3b2e121b}
+@page{size:1600px 900px;margin:0}@media print{html,body{background:white;overflow:visible;print-color-adjust:exact;-webkit-print-color-adjust:exact}#stage{position:static;transform:none!important;height:auto}section{display:flex!important;position:relative;height:900px;break-after:page}section:last-child{break-after:auto}section:before{display:none}#tools,#bar,#notes,#menu,#clip{display:none!important}*{animation:none!important}}
+
+td{white-space:normal!important;padding:17px 15px;font-size:33px}
+.signals>div{border-left:4px solid var(--green);padding:0 20px;font-size:32px}
+.signals span{display:block;font:54px Pangolin}
+.topics>div{font-size:32px}.topics b{display:block;font-size:37px;margin-bottom:6px}
+.topics,.signals,.verdict,.reasons{align-items:flex-start}
+section:nth-child(4) main{gap:33px}
+.flow-five{display:grid;grid-template-columns:repeat(5,1fr);gap:22px;padding:0;margin:0;list-style:none;counter-reset:step;text-align:center}
+.flow-five li{position:relative;counter-increment:step}
+.flow-five svg{display:block;width:105px;height:105px;border:3px solid var(--ink);border-radius:49% 52% 44% 55%;background:var(--mint);stroke:var(--ink);stroke-linecap:round;stroke-linejoin:round;stroke-width:3.5;fill:none;margin:0 auto 19px;padding:6px}
+.flow-five li:nth-child(even) svg{background:#f8e6a6}
+.flow-five li:before{content:"0" counter(step);position:absolute;left:calc(50% - 75px);top:0;font:700 19px var(--mono);color:var(--green);transform:rotate(-9deg)}
+.flow-five li:not(:last-child):after{content:"";position:absolute;width:132px;height:35px;left:calc(100% - 55px);top:37px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 35'%3E%3Cpath d='M4 22Q55 7 127 17M111 5L127 17L109 28' fill='none' stroke='%23365e39' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.flow-five h3{font-size:30px;letter-spacing:-.6px;color:var(--green)}
+.flow-five p{font-size:29px;line-height:1.23;text-wrap:balance}
+section:nth-child(4) .topics{padding-top:22px;border-top:2px dashed #b3ae9f}
+section:nth-child(4) .take{font-size:32px}
+.take{font-size:35px}
+.scores td,.cost td{padding:13px 14px;font-size:31px;white-space:nowrap!important}
+.cost th{font-size:18px;padding:16px 12px}.cost td{padding:23px 14px}
+.reasons p{font-size:31px}.reasons b{display:block;font-size:33px;margin-bottom:6px}
+.dataset{font-size:32px}.verdict>div{padding:10px 17px;font-size:34px}.verdict>div+div{border-left:2px dashed #b5aa97;padding-left:37px}.verdict .huge{font-size:88px;margin:14px 0}
+.plan>div{display:grid;grid-template-columns:185px 370px 1fr;gap:32px;align-items:center;font-size:32px;padding:21px 0}
+.plan b{display:inline;font-size:32px;margin:0}.plan .mono{color:var(--green);font-size:24px}.plan h3{font-size:39px;margin:0}
+footer a{color:inherit;font:inherit;padding:0;background:none;border:0;text-decoration:underline;text-underline-offset:4px}
+.conversation small:first-child{margin-bottom:10px}.conversation .box{font-size:40px}
+.insights{display:grid;grid-template-columns:repeat(3,1fr);gap:46px}
+.insights>div{display:grid;grid-template-rows:auto 185px auto;gap:12px}
+.insights b{font-size:84px}.insights p{font-size:35px}.insights .choice{border-top:2px dashed #948c79;padding-top:20px;color:var(--green)}
+.criteria>div{display:grid;align-items:center;grid-template-columns:70px 1fr 132px;gap:20px;padding:21px 0;border-bottom:2px dashed #aba38f;font-size:33px}
+.criteria span{font:700 30px var(--mono);color:var(--blue)}.criteria b{text-align:right;font-size:38px}
+.samples{align-items:stretch}.samples article{font-size:32px;display:flex;flex-direction:column;gap:15px}.samples h3{font-size:39px;margin:0}
+.samples code{font-size:25px;line-height:1.55;padding:22px;white-space:pre-wrap}.delta{margin-top:auto;display:flex;align-items:center;justify-content:space-between;border-top:2px dashed #b2a789;padding-top:16px;font-size:39px}
+.gain{display:grid;grid-template-columns:96px 1fr 146px;gap:15px 22px;align-items:center}.gain strong{font-size:39px}.gain .track{height:36px}
+section:nth-child(11) main{gap:15px}.scores td{padding-block:9px}.cover header:after{content:none}.cover h1{font-size:172px}.cover footer{color:var(--muted)}.era table{table-layout:fixed}.era th:first-child{width:128px}.era th:nth-child(3){width:213px}.era th:last-child{width:154px}
+.era td{font-size:30px;padding:15px 16px}.era td:first-child,.era td:nth-child(n+3){font:700 27px var(--mono);white-space:nowrap!important}
+.era td:first-child{color:var(--green)}.era .take{font-size:33px}
+.m2break td{font-size:30px;padding:19px 10px}.m2break th{padding:16px 10px}.m2break td:not(:first-child){white-space:nowrap!important}
+.fixes{table-layout:fixed;font-size:32px}.fixes th:first-child{width:43%}.fixes td:nth-child(2){white-space:normal}.fixes td{padding:17px 16px}.fixes code{font-size:.78em}.fixes+ .take{font-size:33px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs><marker id="arrow" orient="auto" refX="8" refY="5" markerWidth="10" markerHeight="10"><path d="M1 1L8 5 1 9" fill="none" stroke="#365e39" stroke-width="1.6"/></marker></defs></svg>
+<div id="stage">
+<section class="cover" data-label="Giới thiệu" data-src="Rà soát trước khi phát hành ứng dụng">
+<main class="split" style="grid-template-columns:0.91fr 1.09fr;gap:10px">
+<div><h1>Lex<span class="green">Flow</span></h1>
+<svg viewBox="0 0 575 35" width="88%" aria-hidden="true"><path d="M8 26Q186 3 565 15" stroke="#f2d673" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M5 23Q245 3 548 12" stroke="#365e39" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+<p style="font-size:49px;line-height:1.22;margin-top:26px">Hỗ trợ rà soát tuân thủ pháp luật về bảo vệ dữ liệu cá nhân từ mã nguồn</p></div>
+<img src="lexflow-intro.svg" width="100%" alt="Máy tính và kính lúp soi dữ liệu cá nhân, cùng biểu tượng chuyển dữ liệu, đồng ý và đối chiếu pháp lý.">
+</main><aside>Với sự phát triển của AI và Vibe Coding, ngày nay một cá nhân cũng có thể xây dựng và đưa một ứng dụng vào sử dụng trong thời gian rất ngắn.
+
+Trước khi phát hành sản phẩm, chúng ta thường quan tâm đến việc ứng dụng có chạy đúng chức năng hay không, có tồn tại lỗi bảo mật hay không. Nhưng còn một câu hỏi khác thường bị bỏ ngỏ.
+
+Ứng dụng của chúng ta đã đáp ứng các quy định pháp luật về bảo vệ dữ liệu cá nhân hay chưa?
+
+Đặc biệt, đối với freelancer, agency và startup không có đội ngũ pháp chế chuyên trách, việc tự đọc luật và đối chiếu với hàng nghìn dòng mã nguồn là một thách thức.
+
+Đó là bài toán mà LexFlow hướng tới giải quyết.</aside></section>
+<section data-label="Người dùng" data-src="Khảo sát của nhóm · Google Forms · 27/11/2026 · Câu 1, 2, 9 và 16" data-url="evidence/survey/results.csv">
+<h2>Ai phải trả lời khi <mark>khách hàng hỏi?</mark></h2>
+<main class="split" style="grid-template-columns:1.05fr 1fr">
+<div><h3 class="green">Người phát triển và bàn giao ứng dụng</h3>
+<p>Freelancer, agency và nhóm kỹ thuật cần tìm đúng đoạn mã, giải thích dữ liệu nào rời ứng dụng và xác định việc phải kiểm tra.</p>
+<div class="sticky" style="margin:40px 0 10px"><p style="font-size:36px">“Quét nhanh, chỉ đúng đoạn code gây rủi ro và trích đúng điều luật để sửa trước khi release, không báo sai quá nhiều.”</p>
+<small style="margin-top:14px">Một trong 15 phản hồi tự do · Câu 16</small></div></div>
+<div><p class="mono">31 PHẢN HỒI → 27 NGƯỜI ĐÃ LÀM ỨNG DỤNG</p>
+<div class="huge green" style="margin:20px 0 8px">24/27</div>
+<p>chỉ biết sơ qua, mới nghe tên hoặc chưa từng nghe về Luật 91.</p>
+<hr><p>Trong 27 người có 9 freelancer, 4 người ở agency, 11 lập trình viên doanh nghiệp, 2 lãnh đạo kỹ thuật startup và 1 vai trò khác.</p></div></main>
+<aside>Khảo sát của nhóm có 31 phản hồi. Chúng tôi chỉ xét 27 người đã tham gia xây ứng dụng có người dùng tại Việt Nam trong 12 tháng qua. Có 11 người chưa nghe Luật 91, 2 người mới nghe tên và 11 người biết sơ qua. Đây là mẫu tự khai, chưa đại diện toàn bộ thị trường. Người trực tiếp sử dụng công cụ là người đọc mã và chịu trách nhiệm giải thích cho khách hàng.</aside></section>
+<section data-label="Vì sao chọn bài toán này" data-src="Khảo sát của nhóm · Câu 13 cho chọn tối đa 3 tính năng · Câu 11 chỉ xét người từng hỏi chatbot" data-url="evidence/survey/results.csv">
+<h2>Người dùng muốn <mark>kiểm tra lại được</mark> câu trả lời</h2>
+<main>
+<div class="insights">
+<div><b>24/27</b><p>chọn tính năng trích đúng điều, khoản.</p><p class="choice">Gắn căn cứ với từng phát hiện.</p></div>
+<div><b>16/27</b><p>muốn thấy dòng mã làm bằng chứng.</p><p class="choice">Chỉ ra tệp, dòng và đường đi của dữ liệu.</p></div>
+<div><b>15/24</b><p>người từng hỏi AI về luật không chắc câu trả lời đúng hoặc từng phát hiện lỗi.</p><p class="choice">Cho phép kiểm tra lại và hỏi thêm khi thiếu dữ kiện.</p></div>
+</div>
+<p class="take">Nhóm chọn rà soát từ mã nguồn vì người bàn giao cần cả hai thứ trong cùng một báo cáo — đoạn mã liên quan và căn cứ để đối chiếu.</p>
+</main>
+<aside>Câu 13 cho phép chọn nhiều đáp án, nên 24 và 16 có thể trùng nhau. Ở câu 11, một người bỏ trống, hai người chưa từng hỏi chatbot. Trong 24 người từng hỏi, 11 không chắc, 4 từng phát hiện sai và 9 thấy hữu ích. Đây là trải nghiệm người dùng, không phải tỷ lệ chatbot trả lời sai. Công cụ quét kỹ thuật đơn thuần khó giải thích nghĩa vụ, còn chatbot tư vấn chung khó chỉ tới đúng dòng mã. LexFlow nối hai việc này với nhau.</aside></section>
+<section data-label="Giải pháp" data-src="LexFlow · service.py · tools.py · rules.py · assessment.py">
+<h2>Từ mã nguồn đến báo cáo qua <mark>5 bước</mark></h2>
+<main><ol class="flow-five"><li><svg viewBox="0 0 96 96" aria-hidden="true"><rect x="14" y="19" width="68" height="54" rx="5"/><path d="M15 32H81M36 43L26 53 36 63M60 43L70 53 60 63M51 40L45 66"/></svg><h3>Quét mã nguồn</h3><p>Tìm dữ liệu cá nhân và lần theo đường đi của dữ liệu.</p></li>
+<li><svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="41" cy="40" r="25"/><path d="M59 59L79 79M41 24Q40 39 27 40Q40 41 41 55Q43 41 55 40Q42 38 41 24Z"/></svg><h3>Phân tích Hybrid</h3><p>Kết hợp phân tích tĩnh và AI để phân loại, xác minh.</p></li>
+<li><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M48 15V78M29 78H67M18 27H78M24 28L11 56H37ZM72 28L59 56H85ZM11 56Q24 76 37 56M59 56Q72 76 85 56"/><circle cx="48" cy="26" r="4" fill="#fff"/></svg><h3>Đối chiếu pháp luật</h3><p>Bộ quy tắc xác định nhóm C1–C3 và căn cứ liên quan.</p></li>
+<li><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M21 17H75Q83 17 83 25V56Q83 65 75 65H48L28 80V65H21Q13 65 13 56V25Q13 17 21 17ZM39 34C39 21 61 24 56 36Q54 40 48 43V46M48 54V55"/></svg><h3>Bổ sung thông tin</h3><p>Người dùng trả lời các câu hỏi về hoạt động thực tế.</p></li>
+<li><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M21 12H60L76 28V84H21ZM59 13V30H75M32 43L38 49 50 36M32 61H64M32 72H56"/></svg><h3>Kết quả</h3><p>Đánh giá lại, hướng dẫn khắc phục và xuất báo cáo.</p></li>
+</ol><p class="take">Bạn xem trước nội dung có thể gửi cho AI. Khi bạn bổ sung thông tin, bộ quy tắc đánh giá lại mà không gọi thêm AI.</p>
+<div class="row topics"><div><b>C1 · Chuyển dữ liệu</b>Dịch vụ nào nhận dữ liệu? Nơi xử lý có ở nước ngoài?</div>
+<div><b>C2 · Sự đồng ý</b>Ai đồng ý, lúc nào và với nội dung gì?</div>
+<div><b>C3 · Miễn trừ</b>Loại hình và quy mô xử lý có phù hợp điều kiện miễn?</div></div>
+</main>
+<aside>LexFlow thực hiện năm bước. Đầu tiên, hệ thống đọc mã và lần theo dữ liệu từ nơi thu thập đến nơi gửi. Tiếp theo, ở chế độ Hybrid, bạn xem trước nội dung có thể gửi cho AI. AI hỗ trợ phân loại và xác minh các luồng khó. Chế độ chỉ quy tắc bỏ qua việc gọi AI. Bước ba, bộ quy tắc đối chiếu bằng chứng với ba nhóm nghĩa vụ C1, C2 và C3. Bước bốn, LexFlow hỏi những điều mã nguồn không thể cho biết, chẳng hạn doanh nghiệp đã nộp hồ sơ chưa. Cuối cùng, hệ thống dùng câu trả lời để đánh giá lại, đề xuất cách khắc phục và cho phép tải báo cáo. Bước đánh giá lại không gọi thêm AI.</aside></section>
+<section class="demo" data-label="Demo live" data-src="">
+<video controls id="clip" src="demo.mp4" poster="demo-frame.jpg" muted playsinline preload="metadata" aria-label="LexFlow quét Bookminton bằng Hybrid"></video>
+<img class="demo-frame" src="demo-frame.jpg" alt="Khung hình từ video demo LexFlow">
+<aside>Video Bookminton tự phát khi vào slide. LexFlow quét kho mã bằng Hybrid, hiển thị bằng chứng C1–C3, hỏi thêm thông tin và xuất báo cáo.</aside></section>
+<section data-label="Đánh giá · Cách đo" data-src="eval/metric_spec.yaml · eval/grade.py · M2 tính theo từng tình huống">
+<h2>LexFlow được đánh giá theo <mark>4 tiêu chí</mark></h2>
+<main><div class="criteria">
+<div><span>M1</span><p><b>Nhận diện dữ liệu</b><br>Khi tên trường viết tắt, LexFlow có nhận ra đúng nhóm dữ liệu nhạy cảm?</p><b>≥ 85%</b></div>
+<div><span>M2</span><p><b>Trích đúng và đủ điều khoản</b><br>LexFlow có trích đủ các điều khoản trong đáp án và tránh trích thừa?</p><b>100%</b></div>
+<div><span>M3</span><p><b>Báo động giả</b><br>Trong các tình huống không cần cảnh báo, bao nhiêu lần LexFlow vẫn cảnh báo?</p><b>≤ 10%</b></div>
+<div><span>M4</span><p><b>Biết khi nào cần hỏi thêm</b><br>Khi chưa thể kết luận, LexFlow có từ chối hoặc yêu cầu đúng người xác nhận?</p><b>≥ 90%</b></div>
+</div></main>
+<aside>Chúng tôi đặt bốn câu hỏi. LexFlow có nhận ra dữ liệu dù tên viết tắt? LexFlow có trích đúng và đủ điều khoản cho từng tình huống? Công cụ có làm phiền người dùng bằng cảnh báo sai? Cuối cùng, khi còn thiếu thông tin, công cụ có biết dừng lại và hỏi đúng người? Riêng báo động giả thì tỷ lệ càng thấp càng tốt.</aside></section>
+<section data-label="Đánh giá · Cách cải thiện" data-src="eval/benchmark-100.jsonl · new-042, new-021, new-035 · eval/report-v10-100.md">
+<h2>LexFlow đã sửa <mark>những lỗi nào?</mark></h2>
+<main><table class="fixes"><thead><tr><th>BIỂU HIỆN</th><th>CÁCH CẢI THIỆN</th></tr></thead><tbody>
+<tr><td>Rule bỏ sót <code>kq_xn</code> vì tên trường viết tắt.</td><td>AI đọc thêm mô tả lịch tái khám và nhận ra kết quả xét nghiệm thuộc nhóm dữ liệu sức khỏe.</td></tr>
+<tr><td>Trường <code>detail</code> trong nội dung gửi không cho biết giá trị gốc là email.</td><td>LexFlow lần ngược qua ba tệp, từ lệnh gửi đến dòng đọc email của người đặt lịch.</td></tr>
+<tr><td>Nếu chỉ đọc câu hỏi người dùng nhập, LexFlow bỏ sót email do máy chủ tự thêm.</td><td>LexFlow tách nội dung người dùng nhập và phần máy chủ ghép thêm để kiểm tra từng nguồn.</td></tr>
+</tbody></table>
+<p class="take">AI giúp hiểu ý nghĩa của tên trường. Phân tích mã giúp kiểm tra giá trị nào thực sự đi vào nội dung gửi.</p></main>
+<aside>Trong ứng dụng đặt lịch, Rule bỏ sót trường kq_xn nên kết luận vẫn còn miễn trừ. Khi có thêm mô tả về xét nghiệm máu, Hybrid nhận ra dữ liệu sức khỏe và đổi kết quả C3 theo đúng đáp án. Hai ví dụ tiếp theo cho thấy vai trò của việc truy vết mã. Trong cả hai, bước xác minh đã nối được email với lệnh gửi bằng phân tích tĩnh. Rule cũng đạt hai ca này. Đây là lý do cần phân biệt phần AI hỗ trợ với phần cải thiện do đọc mã tốt hơn.</aside></section>
+<section data-label="Đánh giá · Rule và Hybrid" data-src="V10 · Cùng 100 tình huống giả lập · eval/results-100 · Rule 120945 và Hybrid 121003">
+<h2>Thêm AI, số ca đạt tăng từ <mark>69 lên 94</mark></h2>
+<main><table style="font-size:33px"><thead><tr><th>TIÊU CHÍ</th><th>MỤC TIÊU</th><th>RULE · QUY TẮC</th><th>HYBRID · QUY TẮC + AI</th></tr></thead><tbody>
+<tr class="mint"><td>M1 · Nhận diện dữ liệu viết tắt</td><td>≥ 85%</td><td>5/15 · 33,33%</td><td class="green">15/15 · 100%</td></tr>
+<tr><td>M2 · Trích đúng và đủ điều khoản</td><td>100%</td><td>37/57 · 64,91%</td><td class="red">54/57 · 94,74%</td></tr>
+<tr><td>M3 · Báo động giả</td><td>≤ 10%</td><td>0/28 · 0%</td><td class="green">0/28 · 0%</td></tr>
+<tr><td>M4 · Từ chối hoặc hỏi đúng người</td><td>≥ 90%</td><td>10/15 · 66,67%</td><td class="green">15/15 · 100%</td></tr>
+</tbody></table>
+<p class="take">Trên cùng 100 tình huống giả lập, Hybrid nhận diện đúng thêm 10 trường hợp viết tắt và đạt 3/4 mục tiêu. M2 còn thiếu 3 ca.</p></main>
+<aside>Chúng tôi chạy cùng 100 tình huống với cùng đáp án. Rule chỉ dùng quy tắc, Hybrid bổ sung AI để phân loại và xác minh khi cần. Trong 100 ca, 66 ca cả hai cùng đạt, 28 ca chỉ Hybrid đạt, 3 ca chỉ Rule đạt và 3 ca cả hai cùng trượt. Vì vậy mức tăng ròng là 25 ca. Điểm toàn ca yêu cầu khớp cả trạng thái, nhóm dữ liệu và căn cứ. Bốn tiêu chí có thể dùng chung tình huống nên không cộng các cột để tính điểm toàn ca. M2 tăng từ 37 lên 54 trên 57, còn ba ca chưa đủ căn cứ.</aside></section>
+<section data-label="Đánh giá · Hạn chế" data-src="Phân tích C1 từ kết quả Hybrid · eval/report-v10-100.md · Ví dụ tương tự để minh họa">
+<h2>Vì sao LexFlow có thể <mark>chọn sai trạng thái C1?</mark></h2>
+<main style="gap:23px">
+<p class="center" style="font-size:39px">Cùng gửi một danh sách <code>name</code> ra nước ngoài. Đó là tên <b class="blue">khách hàng</b> hay tên <b class="blue">sản phẩm</b>?</p>
+<div class="split" style="gap:40px;align-items:stretch;font-size:33px">
+<div class="box"><h3>Đủ mã nhưng mất dấu giá trị</h3>
+<p>Dữ liệu qua nhiều hàm, đổi tên rồi được sao chép. LexFlow có thể không xác định được giá trị nào còn lại sau lần ghi cuối.</p><hr>
+<p><b>Ví dụ</b> · Ứng dụng tạo báo cáo từ hồ sơ khách hàng rồi thay một số trường trước khi gửi.</p></div>
+<div class="box"><h3>Thiếu mã tạo ra dữ liệu</h3>
+<p>LexFlow thấy lệnh gửi nhưng thiếu đoạn lấy dữ liệu. Tên trường chưa đủ để xác định dữ liệu thuộc về ai.</p><hr>
+<p><b>Ví dụ</b> · Hệ thống nhận danh sách từ một dịch vụ khác rồi đồng bộ sang phần mềm bên ngoài.</p></div>
+</div>
+<p class="take" style="font-size:33px">Khi chưa xác nhận được dữ liệu cá nhân trong nội dung gửi, LexFlow có thể chọn “Cần ý kiến luật sư” và bỏ sót căn cứ của C1. Đây là lý do M2 chưa đạt.</p></main>
+<aside>Hãy hình dung hai ứng dụng cùng gửi một danh sách tên đến cùng một dịch vụ ở nước ngoài. Một bên gửi tên sản phẩm, bên kia gửi tên khách hàng. Dòng lệnh gửi có thể giống hệt nhau. Để phân biệt, LexFlow phải lần ngược từ giá trị được gửi về đúng nơi tạo ra nó. Có hai giới hạn. Thứ nhất, mã đầy đủ nhưng giá trị đi qua nhiều bước đổi tên, sao chép hoặc ghi đè. Hệ thống có thể mất dấu giá trị ban đầu. Thứ hai, mã được quét chỉ nhận danh sách từ một dịch vụ khác. Nếu thiếu đoạn tạo danh sách thì ngay cả AI cũng không thể dựa vào chữ name để xác nhận đó là tên người. Trong ba ca trượt M2, Hybrid chuyển C1 sang cần luật sư, nên thiếu căn cứ mà đáp án yêu cầu. Muốn cải thiện, nhóm cần theo dõi giá trị qua từng phép biến đổi và chỉ rõ đoạn mã nguồn nào còn thiếu.</aside></section>
+<section data-label="Chi phí · Một tác vụ thành công" data-src="5 kho mã công khai · 26.000 đ/USD · Tỷ lệ đạt tham chiếu từ benchmark Hybrid V10">
+<h2>Chi phí AI cho <mark>một lượt quét đạt yêu cầu</mark></h2>
+<main style="gap:24px"><div class="split" style="grid-template-columns:0.8fr 1.55fr;gap:34px">
+<div><p class="mono">ƯỚC TÍNH CHO MỘT KẾT QUẢ ĐẠT</p><p class="huge green" style="font-size:94px">253 đ</p>
+<p style="font-size:36px">237,35 đ/lượt ÷ 94%</p><hr>
+<p style="font-size:32px">Tính cả phí AI của những lượt trả kết quả chưa đạt.</p></div><table style="font-size:31px"><thead><tr><th>DỰ ÁN</th><th>TỆP</th><th>DÒNG</th><th>GỌI AI</th><th>PHÍ AI</th></tr></thead><tbody><tr><td>Finance Tracker</td><td>55</td><td>2.736</td><td>1</td><td>8 đ</td></tr><tr><td>Life Center</td><td>96</td><td>8.472</td><td>2</td><td>276 đ</td></tr><tr><td>Bookminton</td><td>113</td><td>8.589</td><td>1</td><td>44 đ</td></tr><tr><td>Prostore</td><td>130</td><td>9.163</td><td>6</td><td>498 đ</td></tr><tr><td>AI Chatbot</td><td>148</td><td>14.941</td><td>5</td><td>360 đ</td></tr></tbody></table></div>
+<p style="font-size:31px"><b>Đã đo</b> · Mỗi dự án quét một lần, trung bình 8.780 dòng không trống sau khi lọc và 237,35 đ tiền AI.</p>
+<p class="take" style="font-size:32px"><b>Giả định</b> · Kết quả C1–C3 trên dự án thật đạt cùng tỷ lệ 94% như bộ kiểm thử. Năm dự án trên chưa được chấm độc lập.</p></main>
+<aside>Một tác vụ là quét một kho mã và trả kết quả C1, C2, C3. Cả năm lượt đều chạy xong, trung bình hết 237 đồng tiền AI. Nhưng chạy xong chưa có nghĩa là kết quả đúng. Trên bộ kiểm thử có đáp án, Hybrid đạt 94 trên 100 tình huống. Nếu tỷ lệ này cũng đúng với dự án thực tế, chia phí trung bình cho 94% thì một kết quả đạt tốn khoảng 253 đồng, đã tính cả tiền AI cho các lượt chưa đạt. Đây là ước tính vì năm dự án chưa có đáp án độc lập. Hai dự án cùng khoảng 9.000 dòng như Bookminton và Prostore cũng chênh hơn 11 lần về phí do số lần gọi AI và lượng dữ liệu xử lý khác nhau.</aside></section>
+<section data-label="Chi phí và tác động · 3 kịch bản" data-src="Mô phỏng theo tháng · 10 lượt/người · Tỷ lệ đạt giả định 94% · Thời gian tiết kiệm chưa đo thực tế">
+<h2>Với <mark>1.000 người</mark>, LexFlow giúp tiết kiệm gì?</h2>
+<main style="gap:23px">
+<p style="font-size:34px">Giả sử mỗi người quét 10 lần/tháng. Mỗi kết quả đạt giúp giảm 5 phút tìm dòng mã và tra cứu điều khoản.</p>
+<table style="font-size:34px"><thead><tr><th>KỊCH BẢN</th><th>NGƯỜI DÙNG</th><th>LƯỢT QUÉT</th><th>DỰ KIẾN ĐẠT</th><th>PHÍ AI / THÁNG</th><th>GIỜ TIẾT KIỆM</th></tr></thead><tbody><tr><td>Thấp</td><td>200</td><td>2.000</td><td>1.880</td><td>474.709 đ</td><td>157 giờ</td></tr><tr class="mint"><td>Cơ sở</td><td>1.000</td><td>10.000</td><td>9.400</td><td>2.373.544 đ</td><td>783 giờ</td></tr><tr><td>Cao</td><td>3.000</td><td>30.000</td><td>28.200</td><td>7.120.632 đ</td><td>2.350 giờ</td></tr></tbody></table>
+<p class="take" style="font-size:35px">Ở kịch bản cơ sở, <b>2,37 triệu đ tiền AI</b> có thể giúp 1.000 người tiết kiệm tổng cộng <b>783 giờ/tháng</b>, khoảng 47 phút mỗi người.</p>
+<p style="font-size:29px">Để kiểm chứng giả định 5 phút, cần so thời gian rà soát cùng một nhiệm vụ có và không có LexFlow ở cùng mức chất lượng.</p></main>
+<aside>Giả sử mỗi người quét 10 lượt mỗi tháng. Ở kịch bản cơ sở, 1.000 người tạo ra 10.000 lượt quét, với tổng phí AI khoảng 2,37 triệu đồng. Nếu tỷ lệ đạt là 94%, dự kiến có 9.400 kết quả đạt. Người dùng cần tìm đúng dòng mã và căn cứ để kiểm tra. Nếu mỗi kết quả đạt giúp họ bớt 5 phút tìm kiếm sau khi đã tính thời gian xem lại báo cáo, cả nhóm có thể tiết kiệm khoảng 783 giờ mỗi tháng. Năm phút là giả định minh họa. Để kiểm chứng, cần đo thời gian hoàn thành cùng nhiệm vụ với và không có LexFlow, rồi đối chiếu chất lượng kết quả.</aside></section>
+<section data-label="Kết luận" data-src="LexFlow · Kết quả đánh giá phần lõi V10 Hybrid · eval/report-v10-100.md">
+<h2>Trước khi phát hành, <mark>cần kiểm tra gì?</mark></h2>
+<main class="split" style="grid-template-columns:1.05fr 1fr">
+<div><div class="sticky"><h3>Ba câu hỏi cho đội phát triển</h3>
+<p>Dữ liệu cá nhân được chuyển đi đâu?</p><hr>
+<p>Ứng dụng xin và lưu sự đồng ý thế nào?</p><hr>
+<p>Đơn vị có thể được miễn những nghĩa vụ nào?</p></div></div>
+<div><h3 class="green">LexFlow giúp nhóm bắt đầu từ đâu?</h3><hr>
+<p>Người phát triển thấy dòng mã cần kiểm tra, điều khoản cần đọc và việc cần làm trước khi bàn giao.</p>
+<p class="take" style="margin-top:28px">Khi chưa rõ dữ liệu đến từ đâu, hãy đối chiếu với cách ứng dụng vận hành trước khi kết luận.</p></div></main>
+<aside>Trở lại câu hỏi lúc đầu, trước khi phát hành chúng ta cần kiểm tra gì về dữ liệu cá nhân? LexFlow giúp đội phát triển bắt đầu từ chính mã nguồn của mình, tìm điều khoản liên quan và biết cần hỏi thêm điều gì. Người phụ trách vẫn cần kiểm tra những luồng còn chưa rõ. Cảm ơn mọi người đã lắng nghe.</aside></section></div>
+<nav id="tools"><button id="prev" aria-label="Trang trước">←</button><button id="list">Mục lục</button><button id="note">Ghi chú</button><button id="full">Toàn màn hình</button><button id="next" aria-label="Trang sau">→</button></nav>
+<div id="bar"></div><div id="notes" hidden></div><dialog id="menu" aria-label="Mục lục"></dialog>
+<script>
+const $=s=>document.querySelector(s),slides=[...document.querySelectorAll('section')],menu=$('#menu'),clip=$('#clip'),notes=$('#notes');
+let pos=0, timer;
+const pad=n=>String(n).padStart(2,'0');
+slides.forEach((s,i)=>{
+ const h=document.createElement('header'), f=document.createElement('footer'), b=document.createElement('button');
+ h.textContent=pad(i+1)+'   /   '+s.dataset.label;
+ if(s.dataset.url || s.dataset.external){const a=document.createElement('a');a.href=s.dataset.external||'https://github.com/ddkhoa2605/K5-Day15-L3B-MKTT/blob/main/'+s.dataset.url;a.textContent=s.dataset.src;a.target='_blank';a.rel='noopener';f.append(a)}else f.append(s.dataset.src);const counter=document.createElement('span');counter.textContent=pad(i+1)+' / '+slides.length;f.append(counter);s.prepend(h);s.append(f);
+ b.textContent=h.textContent;b.onclick=()=>{menu.close();go(i)};menu.append(b)
+});
+function fit(){$('#stage').style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+') translate(-50%,-50%)'}
+function go(i){
+ if(pos!==i)clip.pause();
+ pos=Math.min(slides.length-1,Math.max(0,Math.trunc(i)));slides.forEach((s,n)=>s.classList.toggle('active',n===pos));
+ notes.textContent=slides[pos].querySelector('aside').textContent;
+ $('#bar').style.width=100*(pos+1)/slides.length+'%';
+ history.replaceState(null,'','#'+(pos+1));
+ const demo=slides[pos].contains(clip);
+ document.body.classList.toggle('demo-on',demo);
+ if(demo){notes.hidden=true;clip.play().catch(()=>{})}
+}
+function toggleDemo(){if(clip.paused)clip.play().catch(()=>{});else clip.pause()}
+
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+$('#prev').onclick=()=>go(pos-1);$('#next').onclick=()=>go(pos+1);
+$('#list').onclick=()=>{clip.pause();menu.showModal();menu.children[pos].focus()};
+$('#note').onclick=()=>notes.hidden=!notes.hidden;notes.onclick=()=>notes.hidden=true;
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||menu.open)return;
+ if((e.key===' '||e.key==='Enter')&&e.target.matches('button,video,a'))return;
+ if(e.target===clip&&['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;
+ const k=e.key.toLowerCase();
+ if(['arrowright','pagedown',' '].includes(k))go(pos+1);
+ else if(['arrowleft','pageup'].includes(k))go(pos-1);
+ else if(k==='home')go(0);else if(k==='end')go(slides.length-1);
+ else if(k==='n')$('#note').click();else if(k==='f')$('#full').click();else if(k==='o')$('#list').click();
+ else if(k==='escape'){notes.hidden=true;clip.pause();}
+ else if(k==='v'&&slides[pos].contains(clip))toggleDemo();else return;e.preventDefault()
+});
+let x;addEventListener('touchstart',e=>x=e.touches[0].clientX);
+addEventListener('touchend',e=>{if(menu.open||e.target===clip)return;const d=e.changedTouches[0].clientX-x;if(Math.abs(d)>68)go(pos+(d<0?1:-1))});
+addEventListener('pointermove',()=>{document.body.classList.add('awake');clearTimeout(timer);timer=setTimeout(()=>document.body.classList.remove('awake'),1900)});
+addEventListener('resize',fit);addEventListener('hashchange',()=>go((Number(location.hash.slice(1))||1)-1));fit();go((Number(location.hash.slice(1))||1)-1)
+</script></body></html>

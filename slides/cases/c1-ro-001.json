@@ -1,0 +1,22 @@
+{
+  "mo_ta": "Shop thời trang online của một hộ kinh doanh, có nút 'Hỏi AI chọn size'. Server lấy họ tên và email từ hồ sơ người đang đăng nhập, ghép vào prompt rồi gọi OpenAI (máy chủ ngoài Việt Nam). Khoảng 3.200 khách từng đăng ký.",
+  "schema": [
+    "users(id, email, ho_ten, sdt)",
+    "consents(id, user_id, purpose, policy_version, accepted_at)",
+    "products(id, ten_sp, bang_size)"
+  ],
+  "code": [
+    {
+      "file": "app/api/tu-van-size/route.ts",
+      "line": 3,
+      "text": "import OpenAI from \"openai\""
+    },
+    {
+      "file": "app/api/tu-van-size/route.ts",
+      "line": 14,
+      "text": "const r = await openai.chat.completions.create({ model: \"gpt-4o-mini\", messages: [{ role: \"user\", content: `Khách ${profile.ho_ten} (${profile.email}) hỏi: ${question}` }] })"
+    }
+  ],
+  "loai_hinh": "ho_kinh_doanh",
+  "so_chu_the_luy_ke": 3200
+}
