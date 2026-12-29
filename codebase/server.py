@@ -39,7 +39,7 @@ MAX_BODY = 28 * service.MIB
 # Keep the JSON API compatible with clients sending ZIPs encoded in base64.
 MAX_SCAN_BODY = max(MAX_BODY, 4 * ((service.MAX_ZIP_BYTES + 2) // 3) + service.MIB)
 _LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$")
-_SESSION = re.compile(r"^/api/sessions/([0-9a-f]{32})(/(analyze|business|confirm))?$")
+_SESSION = re.compile(r"^/api/sessions/([0-9a-f]{32})(/(analyze|business|assess|confirm))?$")
 
 
 def allowed_origin(origin):
@@ -198,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, service.analyze(m.group(1))
             if m and m.group(3) == "business":
                 return 200, service.business(m.group(1), body)
+            if m and m.group(3) == "assess":
+                return 200, service.assess(m.group(1), body)
             if m and m.group(3) == "confirm":
                 return 200, service.confirm(m.group(1))
             raise service.ServiceError(404, "khong_thay", "Không có đường dẫn %s." % path)

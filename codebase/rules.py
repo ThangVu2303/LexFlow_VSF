@@ -245,17 +245,34 @@ def evaluate_c2(labels, consent):
                         "Cách xin đồng ý không hợp lệ: " + " và ".join(why) + ".",
                         [{"file": l["file"], "line": l["line"], "snippet": l["snippet"]} for l in silence + prechecked],
                         muc_phat=_penalty(*((["C2_NANG"] if silence else []) + (["C2_NANG_TICH_SAN"] if prechecked else []))))
-    evidence = consent.get("evidence", [])
+    notice = consent.get("notice", [])
+    writes = consent.get("profile_write", [])
+    evidence = notice + consent.get("evidence", [])
     purposes = consent.get("purposes") or []
     bases = consent.get("bases") or []
     issues = consent.get("scope_review") or []
-    processing = personal or consent.get("has_processing") or consent.get("personal_flow") or consent.get("observed") or issues or bases
+    partial = consent.get("incomplete_scan")
+    if (notice and writes and not partial and not bases and not consent.get("observed")
+            and not consent.get("du_3_truong") and not consent.get("external_consent")):
+        summary = ("Luồng đăng ký có thông báo điều khoản và ghi dữ liệu cá nhân vào hồ sơ. "
+                   if consent.get("terms_notice") else "Luồng đăng ký ghi dữ liệu cá nhân vào hồ sơ. ")
+        return _finding("KICH_HOAT", [], summary +
+                        "Chưa thấy bước ghi nhận lựa chọn riêng theo mục đích hoặc nhật ký đủ thông tin "
+                        "để kiểm chứng sự đồng ý trong mã đã quét.",
+                        notice + writes + consent.get("evidence", []), review_type="technical",
+                        can_cu_tham_chieu=_checked(C2_KICH_HOAT), next_action="review_consent",
+                        khuyen_nghi="Xác định căn cứ xử lý cho từng mục đích. Nếu dựa vào sự đồng ý, "
+                        "kiểm tra nơi lưu chủ thể, thời điểm và nội dung đã chấp thuận, kể cả hệ thống ngoài. "
+                        "Bổ sung phần còn thiếu trước khi bàn giao.")
+    processing = personal or notice or consent.get("has_processing") or consent.get("personal_flow") or consent.get("observed") or issues or bases
     if processing and (issues or bases or consent.get("repository") and (
-            not consent.get("du_3_truong") or consent.get("has_processing") or consent.get("thieu_pham_vi")
+            partial or not consent.get("du_3_truong") or consent.get("has_processing") or consent.get("thieu_pham_vi")
             or consent.get("personal_flow") and not consent.get("observed"))):
         detail = ("Mục đích cần kiểm tra gồm " + ", ".join(purposes) + ". " if purposes else "")
         if bases:
             detail += "Mã khai báo căn cứ " + ", ".join(bases) + ". Cần xác nhận phạm vi áp dụng thực tế. "
+        if partial:
+            detail += "Phạm vi quét còn thiếu mã liên quan. "
         if not consent.get("bang_consent"):
             detail += "Chưa thấy nhật ký đồng ý trong phạm vi quét. "
         elif not consent.get("du_3_truong"):
@@ -265,7 +282,8 @@ def evaluate_c2(labels, consent):
         return _finding("CAN_NGUOI_XAC_NHAN", [], detail +
                         "Xác nhận căn cứ xử lý cho từng mục đích và nơi lưu bằng chứng nếu dựa vào sự đồng ý.",
                         (issues + consent.get("thieu_pham_vi", []) + evidence)[:10],
-                        purposes=purposes, declared_bases=bases, next_action="confirm_basis")
+                        purposes=purposes, declared_bases=bases, next_action="confirm_basis",
+                        can_cu_tham_chieu=_checked(C2_KICH_HOAT))
     if personal and consent.get("thieu_pham_vi"):
         return _finding("KICH_HOAT", C2_KICH_HOAT,
                         "Có bảng đồng ý đủ trường nhưng chưa thấy bằng chứng khớp chủ thể và mục đích của luồng xử lý.",

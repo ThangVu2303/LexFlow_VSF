@@ -165,8 +165,6 @@ details > :last-child:not(summary) { margin-bottom: 12px; }
 .finding-status[data-tone="warning"] { color: var(--amber); background: var(--amber-soft); }
 .finding-status[data-tone="alert"] { color: var(--red); background: var(--red-soft); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.confirm-label { display: flex !important; align-items: center; min-height: 44px; gap: 9px; }
-.confirm-label input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--primary); }
 @keyframes enter { from { opacity: .25; transform: translateY(12px); } }
 @media (hover: hover) and (pointer: fine) {
   button:not(:disabled):hover, .download:hover { box-shadow: inset 0 0 0 1px currentColor; }
@@ -448,31 +446,45 @@ dialog h2 { padding-block: 10px; }
   .workspace:has(#source[aria-busy]) .monitor { grid-row: 1; }
 }
 .stack { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
-.review-row .finding-top strong { font: 700 1rem/1.4 var(--font); }
-.review-row .finding-top strong::after { display: none; }
 .stack > :is(div,article,details,section) { width: 100%; }
 .stack h1 { font-size: clamp(1.45rem, 2.6vw, 2rem); line-height: 1.28; }
 .stack h2, .finding h2 { font-size: 1.15rem; line-height: 1.4; }
 .finding { position: relative; display: flex; flex-direction: column; }
 .finding .detail-link { margin-top: auto; padding: 18px 0 0; justify-content: space-between; color: var(--primary); border: 0; background: transparent; }
-.detail-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
-.detail-link:focus-visible::after { outline: 3px solid var(--primary); }
+.finding .detail-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.finding .detail-link:focus-visible::after { outline: 3px solid var(--primary); }
 .finding .detail-link:hover { box-shadow: none; }
 .finding .detail-link:active { transform: none; }
 .finding > :nth-last-child(2) { margin-bottom: 16px; }
 button[aria-pressed="true"] { background: var(--primary); color: white; border-color: var(--primary); }
-.evidence .review-grid, #review .review-grid { margin-top: 28px; gap: 36px; }
+.evidence .review-grid { margin-top: 28px; gap: 36px; }
 .evidence .code-view { border-radius: 10px; }
-.citation, .review-row { padding-block: 16px; border-top: 1px solid var(--edge); }
+.citation { padding-block: 16px; border-top: 1px solid var(--edge); }
 .citation strong { color: var(--primary); }
 .citation p { margin-top: 8px; }
 .decision, #approval { border-radius: 12px; background: var(--paper); padding: 22px; align-self: start; }
-#review .panel-footer { align-items: center; }
-#review .panel-footer span { flex: 1 1 290px; }
-#review-heading, #draft-heading { font-size: clamp(1.65rem,3vw,2.4rem); }
 @media(max-width:480px) {
   .decision, #approval { padding: 14px; }
-  .evidence .review-grid, #review .review-grid { gap: 22px; }
-}`}</style>
+  .evidence .review-grid { gap: 22px; }
+}
+.guided h1 { margin: 24px 0 8px; font-size: clamp(1.6rem,3vw,2.25rem); }
+.guided .hint { margin: 6px 0 12px; }
+.guide-section { border-top: 1px solid var(--edge); padding: 26px 0; display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 32px; overflow-wrap:anywhere; }
+.guide-section h2 { font-size:1.18rem; }
+.guide-section fieldset { width:100%; margin:0 0 12px; }
+.guide-section legend { padding:0; font-weight:700; margin-bottom:6px; }
+.answer { display:flex; gap:12px; align-items:center; padding:10px 14px; border:1px solid var(--edge); border-radius:8px; margin-top:6px; min-height:46px; cursor:pointer; }
+.answer input { width:18px; height:18px; flex:none; accent-color:var(--primary); }
+.answer:has(:checked) { border-color:var(--primary); background:var(--red-soft); }
+.progress-line { display:flex; flex-wrap:wrap; align-items:center; gap:16px; margin:24px 0; }
+.progress-line progress { flex:1; min-width:70px; accent-color:var(--primary); }
+.guided .panel-footer { align-items:center; }
+.guided .remedy { background:var(--soft); padding:16px; border-radius:8px; }
+.remedy h3 { font-size:1rem; margin-bottom:5px; }
+.guided .finding-status[data-tone="neutral"] { color:var(--ink); background:var(--soft); }
+@media(max-width:750px) {
+ .guide-section { grid-template-columns:minmax(0,1fr); gap:14px; }
+}
+`}</style>
   );
 }

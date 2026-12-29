@@ -65,6 +65,9 @@ def build(files, case, fragments, columns, entries=None, coverage=None):
                     s["fallback"] = "incomplete_or_unsupported"
                     sinks.append(s)
         resolve_consent(index, consent)
+        if not fragments:
+            from .consent_analyzer import registration_review
+            registration_review(index, all_files, consent)
         # Reuse native trees for member writes without replacing V10 call-site bindings.
         for path in sorted(complete):
             if "process.env." in files[path] or "import.meta.env." in files[path] or re.search(r"""(?:\.\w+|\[['"]\w+['"]\])\s*=(?!=)|\.(?:set|append)\(""", files[path]):
@@ -103,6 +106,11 @@ def build(files, case, fragments, columns, entries=None, coverage=None):
            columns, sinks, repository=not fragments)
     if coverage is not None:
         coverage.update(report(all_files, languages, methods))
+        consent["incomplete_scan"] = any(
+            coverage["skipped"].get(k) for k in ("large", "unreadable", "budget")
+        ) or any(status in ("budget", "error", "regex", "unsupported") and
+                 re.search(r"auth|consent|signup|register|privacy|policy", path, re.I)
+                 for path, status in methods.items())
     return sinks, consent
 
 

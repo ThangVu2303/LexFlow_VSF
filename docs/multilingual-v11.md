@@ -45,3 +45,9 @@ python -X utf8 eval/benchmark_100.py --mode rule
 ```
 
 Các ca tổng hợp có kiểm tra cả luồng đúng, URL trong chú thích, khóa không liên quan, route không khớp, bằng chứng AI không hợp lệ và tệp bị bỏ qua. Đánh giá V10 Hybrid 94/100 chỉ áp dụng cho bộ 100 ca đã đo ở V10. Không dùng số đó để suy ra độ chính xác trên repository chưa từng được kiểm thử.
+
+## C2 khi quét luồng đăng ký
+
+LexFlow có thể trả về **Cần rà soát** nếu tìm thấy thao tác đăng ký hoặc đăng nhập kèm thông báo điều khoản trong JSX, liên kết được thao tác xác thực với trigger tạo hồ sơ và chưa thấy bước ghi nhận sự đồng ý phù hợp. Phân tích này hỗ trợ một số mẫu React và Supabase Auth có migration SQL. Ứng dụng hiển thị vị trí trong mã, hướng xử lý và căn cứ cần đối chiếu. Cảnh báo kỹ thuật không gán mức phạt.
+
+Khi thiếu mã liên quan hoặc có dấu hiệu quản lý đồng ý ở nơi khác, cần kiểm tra thêm. API tách danh sách `can_cu_tham_chieu` dùng để hướng dẫn rà soát khỏi `can_cu` dùng để đánh giá kết luận. Cách chấm M2 giữ nguyên. Kiểm thử bằng `python -m pytest -q eval/tests/test_consent_review.py`.

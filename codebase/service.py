@@ -18,6 +18,7 @@ import uuid
 import zipfile
 
 import ai
+import assessment
 import legal
 import report
 import scanner
@@ -345,13 +346,19 @@ def _result(sid, s, usage):
         f = dict(findings[k])
         f["ten"] = report.TEN[k]
         f["can_cu"] = [{"ma": code, "noi_dung": legal.cite(code)} for code in f["can_cu"]]
+        if f.get("can_cu_tham_chieu"):
+            f["can_cu_tham_chieu"] = [{"ma": code, "noi_dung": legal.cite(code)}
+                                      for code in f["can_cu_tham_chieu"]]
         ket_qua[k] = f
     warn = coverage.warnings(ctx["coverage"])
     if s["mode"] != "rule" and len(ctx["sinks"]) > MAX_STEPS:
         warn.append("Repo có %d lời gọi ra ngoài, giới hạn %d yêu cầu kiểm chứng AI." % (len(ctx["sinks"]), MAX_STEPS))
     text = report.render(findings, s["sent"], message=" ".join(warn), mo_ta=ctx["case"].get("mo_ta") or "",
                          mode=s["mode"])
-    return {"session_id": sid, "coverage": ctx["coverage"], "che_do": s["mode"], "ket_qua": ket_qua, "da_gui_ra_ngoai": s["sent"],
+    return {"questions": assessment.questions(findings), "today": assessment.today().isoformat(),
+            "business": {"loai_hinh": ctx["case"].get("loai_hinh") or "khong_ro",
+                         "so_chu_the_luy_ke": ctx["case"].get("so_chu_the_luy_ke")},
+            "session_id": sid, "coverage": ctx["coverage"], "che_do": s["mode"], "ket_qua": ket_qua, "da_gui_ra_ngoai": s["sent"],
             "thieu_thong_tin": _missing(ctx["case"]), "canh_bao": warn, "luu_y": report.DISCLAIMER,
             "bao_cao_text": text.rsplit("\n```json", 1)[0].rstrip(), "su_dung": usage}
 
@@ -406,6 +413,27 @@ def business(sid: str, body: dict) -> dict:
                               lambda: apply_rules(ctx["case"], s["labels"], s["paths"], ctx["consent"]))
     s.update(findings=findings, buoc="da_phan_tich")
     return _result(sid, s, usage)
+
+
+def assess(sid: str, body: dict) -> dict:
+    s = _get(sid)
+    if not s.get("findings"):
+        raise ServiceError(409, "sai_thu_tu", "Hãy phân tích mã trước khi đánh giá.")
+    if not isinstance(body, dict) or not isinstance(body.get("loai_hinh"), str):
+        raise bad("Chọn loại hình hoặc Chưa rõ.")
+    fields = _business_fields(body)
+    fields.setdefault("so_chu_the_luy_ke", None)
+    case = {**s["ctx"]["case"], **fields}
+    try:
+        result = assessment.evaluate(s["findings"], s["labels"], case, body.get("answers"), assessment.today())
+    except ValueError as exc:
+        raise bad(str(exc)) from exc
+    result["answers"].extend([
+        {"group": "C3", "title": "Loại hình", "answer": LOAI_HINH[fields["loai_hinh"]]},
+        {"group": "C3", "title": "Số người lũy kế", "answer": str(fields["so_chu_the_luy_ke"])
+         if fields["so_chu_the_luy_ke"] is not None else "Chưa rõ"},
+    ])
+    return {"assessment": result, "result": business(sid, fields)}
 
 
 def confirm(sid: str) -> dict:

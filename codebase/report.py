@@ -50,6 +50,10 @@ def render(findings: dict, sent: list, refused: bool = False, message: str = "",
             for flow in f.get("flows", []):
                 role = {"primary": "chính", "related": "liên quan", "notification": "thông báo", "authentication": "xác thực"}[flow["role"]]
                 out.append("   %s · luồng %s · %s" % (flow["endpoint_id"], role, flow["trang_thai"]))
+            if f.get("khuyen_nghi"):
+                out.append("   Khuyến nghị · " + f["khuyen_nghi"])
+            for code in f.get("can_cu_tham_chieu", []):
+                out.append("   Căn cứ cần đối chiếu %s — %s" % (code, legal.cite(code)))
             for code in f["can_cu"]:
                 out.append("   Căn cứ %s — %s" % (code, _cite_short(code)))
             for ev in f["bang_chung"][:5]:

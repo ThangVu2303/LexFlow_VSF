@@ -4,12 +4,9 @@ import { Theme } from "./Theme";
 import { Intro } from "./Intro";
 import { startMotion } from "./motion";
 import { Source, Preview } from "./Scan";
-import { Results, Evidence, Review, Draft } from "./Review";
+import { Results, Evidence } from "./Review";
+import { Questions, Summary } from "./Assessment";
 import { request, sourceName, sourcePayload, businessFields } from "./api";
-
-function emptyReview() {
-  return { read: {}, decisions: {}, ack: false, name: "", role: "" };
-}
 
 function App() {
   const [page, setPage] = useState("intro");
@@ -97,13 +94,17 @@ function App() {
       const business = form ? businessFields(fields.entity, fields.subjects) : {};
       const source = form ? sourcePayload(kind, form, config.maxZipMB) : { demo_repo: "repo_c" };
       if (kind === "json" && business.loai_hinh === "khong_ro") delete business.loai_hinh;
-      const scan = await request("/api/scan", { ...source, ...business, che_do: mode });
+      const scan = await request("/api/scan", {
+        ...source,
+        ...business,
+        che_do: mode,
+      });
       save({
         scan,
         name: sourceName(scan),
         version: 0,
         time: new Date().toLocaleTimeString("vi-VN"),
-        review: emptyReview(),
+        answers: {},
         business: {
           loai_hinh: business.loai_hinh ?? source.case?.loai_hinh,
           so_chu_the_luy_ke: business.so_chu_the_luy_ke ?? source.case?.so_chu_the_luy_ke,
@@ -119,7 +120,7 @@ function App() {
     if (session.result) return go("results");
     run("Đang phân tích…", async () => {
       const result = await post("analyze");
-      save({ ...session, result });
+      save({ ...session, result, business: result.business });
       setPage("results");
     });
   }
@@ -131,30 +132,21 @@ function App() {
         result,
         business,
         version: session.version + 1,
-        review: emptyReview(),
-        draft: null,
+        answers: {},
+        assessment: null,
+        formBusiness: null,
       });
     });
   }
-  function change(patch) {
-    if (!locked.current) save({ ...session, review: { ...session.review, ...patch }, draft: null });
-  }
-  function confirm() {
-    run("Đang tạo bản nháp…", async () => {
-      const response = await post("confirm");
-      const { name, role, decisions } = session.review;
-      save({
-        ...session,
-        draft: {
-          ...response,
-          name: name.trim(),
-          role,
-          decisions,
-          time: new Date().toLocaleString("vi-VN"),
-        },
-      });
-      setPage("draft");
+  function assess(answers, business) {
+    run("Đang đánh giá…", async () => {
+      const response = await post("assess", { answers, ...business });
+      save({ ...session, ...response, answers, business });
+      setPage("summary");
     });
+  }
+  function change(answers, formBusiness) {
+    if (!locked.current) save({ ...session, answers, formBusiness, assessment: null });
   }
   return (
     <>
@@ -224,11 +216,18 @@ function App() {
         {page === "results" && (
           <Results session={session} config={config} go={go} update={update} pending={pending} />
         )}
-        {detail && <Evidence session={session} group={page} origin={origin} go={go} change={change} />}
-        {page === "review" && (
-          <Review session={session} change={change} go={go} confirm={confirm} pending={pending} />
+        {detail && <Evidence session={session} group={page} origin={origin} go={go} />}
+        {page === "questions" && (
+          <Questions
+            session={session}
+            config={config}
+            go={go}
+            assess={assess}
+            change={change}
+            pending={pending}
+          />
         )}
-        {page === "draft" && <Draft session={session} go={go} />}
+        {page === "summary" && <Summary session={session} go={go} />}
         <dialog ref={dialog} id="history" aria-labelledby="history-title">
           <form method="dialog">
             <button>Đóng</button>
@@ -242,7 +241,7 @@ function App() {
                 onClick={() => {
                   dialog.current.close();
                   save(item);
-                  go(item.draft ? "draft" : item.result ? "results" : "preview");
+                  go(item.assessment ? "summary" : item.result ? "results" : "preview");
                 }}
               >
                 {item.name} · {item.time}
