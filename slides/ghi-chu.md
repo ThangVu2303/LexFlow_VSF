@@ -30,7 +30,7 @@ Video Bookminton tự phát khi vào slide. LexFlow quét kho mã bằng Hybrid,
 
 ## 6. Đánh giá · Cách đo · 45 giây
 
-Chúng tôi đặt bốn câu hỏi. LexFlow có nhận ra dữ liệu dù tên viết tắt? LexFlow có trích đúng và đủ điều khoản cho từng tình huống? Công cụ có làm phiền người dùng bằng cảnh báo sai? Cuối cùng, khi còn thiếu thông tin, công cụ có biết dừng lại và hỏi đúng người? Riêng báo động giả thì tỷ lệ càng thấp càng tốt.
+Chúng tôi đặt bốn câu hỏi. LexFlow có nhận ra dữ liệu dù tên viết tắt? LexFlow có trích đúng và đủ điều khoản cho từng tình huống? Công cụ có làm phiền người dùng bằng cảnh báo sai? Cuối cùng, LexFlow có phân biệt được khi nào cần người dùng xác nhận và khi nào cần ý kiến luật sư? Riêng báo động giả thì tỷ lệ càng thấp càng tốt.
 
 ## 7. Đánh giá · Cách cải thiện · 50 giây
 
@@ -38,7 +38,7 @@ Trong ứng dụng đặt lịch, Rule bỏ sót trường kq_xn nên kết lu�
 
 ## 8. Đánh giá · Rule và Hybrid · 45 giây
 
-Chúng tôi chạy cùng 100 tình huống với cùng đáp án. Rule chỉ dùng quy tắc, Hybrid bổ sung AI để phân loại và xác minh khi cần. Trong 100 ca, 66 ca cả hai cùng đạt, 28 ca chỉ Hybrid đạt, 3 ca chỉ Rule đạt và 3 ca cả hai cùng trượt. Vì vậy mức tăng ròng là 25 ca. Điểm toàn ca yêu cầu khớp cả trạng thái, nhóm dữ liệu và căn cứ. Bốn tiêu chí có thể dùng chung tình huống nên không cộng các cột để tính điểm toàn ca. M2 tăng từ 37 lên 54 trên 57, còn ba ca chưa đủ căn cứ.
+Chúng tôi chạy cùng 100 tình huống với cùng đáp án. Rule chỉ dùng quy tắc, Hybrid bổ sung AI để phân loại và xác minh khi cần. Trong 100 ca, 66 ca cả hai cùng đạt, 28 ca chỉ Hybrid đạt, 3 ca chỉ Rule đạt và 3 ca cả hai cùng trượt. Vì vậy mức tăng ròng là 25 ca. Điểm toàn ca yêu cầu khớp cả trạng thái, nhóm dữ liệu và căn cứ. Bốn tiêu chí có thể dùng chung tình huống nên không cộng các cột để tính điểm toàn ca. Ở M4, Hybrid xác định đúng 10 ca C3 cần người dùng xác nhận và 5 ca C1 cần luật sư. M2 tăng từ 37 lên 54 trên 57, còn ba ca chưa đủ căn cứ.
 
 ## 9. Đánh giá · Hạn chế · 60 giây
 
@@ -48,11 +48,11 @@ Hãy hình dung hai ứng dụng cùng gửi một danh sách tên đến cùng 
 
 ## 10. Chi phí AI cho một tác vụ thành công · 50 giây
 
-Một tác vụ là quét một kho mã và trả kết quả C1, C2, C3. Cả năm lượt đều chạy xong, trung bình hết 237 đồng tiền AI. Nhưng chạy xong chưa có nghĩa là kết quả đúng. Trên bộ kiểm thử có đáp án, Hybrid đạt 94 trên 100 tình huống. Nếu tỷ lệ này cũng đúng với dự án thực tế, chia phí trung bình cho 94% thì một kết quả đạt tốn khoảng 253 đồng, đã tính cả tiền AI cho các lượt chưa đạt. Đây là ước tính vì năm dự án chưa có đáp án độc lập. Hai dự án cùng khoảng 9.000 dòng như Bookminton và Prostore cũng chênh hơn 11 lần về phí do số lần gọi AI và lượng dữ liệu xử lý khác nhau.
+Một tác vụ là quét một kho mã và trả kết quả C1, C2, C3. Cả năm lượt đều chạy xong, trung bình hết 0,00913 USD tiền AI. Nhưng chạy xong chưa có nghĩa là kết quả đúng. Trên bộ kiểm thử có đáp án, Hybrid đạt 94 trên 100 tình huống. Nếu tỷ lệ này cũng đúng với dự án thực tế, chia phí trung bình cho 94% thì một kết quả đạt tốn khoảng 0,00971 USD, đã tính cả tiền AI cho các lượt chưa đạt. Đây là ước tính vì năm dự án chưa có đáp án độc lập. Hai dự án cùng khoảng 9.000 dòng như Bookminton và Prostore cũng chênh hơn 11 lần về phí do số lần gọi AI và lượng dữ liệu xử lý khác nhau.
 
 ## 11. Ba kịch bản và tác động · 50 giây
 
-Giả sử mỗi người quét 10 lượt mỗi tháng. Ở kịch bản cơ sở, 1.000 người tạo ra 10.000 lượt quét, với tổng phí AI khoảng 2,37 triệu đồng. Nếu tỷ lệ đạt là 94%, dự kiến có 9.400 kết quả đạt. Người dùng cần tìm đúng dòng mã và căn cứ để kiểm tra. Nếu mỗi kết quả đạt giúp họ bớt 5 phút tìm kiếm sau khi đã tính thời gian xem lại báo cáo, cả nhóm có thể tiết kiệm khoảng 783 giờ mỗi tháng. Năm phút là giả định minh họa. Để kiểm chứng, cần đo thời gian hoàn thành cùng nhiệm vụ với và không có LexFlow, rồi đối chiếu chất lượng kết quả.
+Giả sử mỗi người quét 10 lượt mỗi tháng. Ở kịch bản cơ sở, 1.000 người tạo ra 10.000 lượt quét, với tổng phí AI khoảng 91,29 USD. Nếu tỷ lệ đạt là 94%, dự kiến có 9.400 kết quả đạt. Người dùng cần tìm đúng dòng mã và căn cứ để kiểm tra. Nếu mỗi kết quả đạt giúp họ bớt 5 phút tìm kiếm sau khi đã tính thời gian xem lại báo cáo, cả nhóm có thể tiết kiệm khoảng 783 giờ mỗi tháng. Năm phút là giả định minh họa. Để kiểm chứng, cần đo thời gian hoàn thành cùng nhiệm vụ với và không có LexFlow, rồi đối chiếu chất lượng kết quả.
 
 ## 12. Kết luận · 35 giây
 
